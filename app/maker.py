@@ -1,0 +1,336 @@
+"""곡을 새로 만듭니다. 곡 설명과 가사는 GLM 이 쓰고, 소리는 같은 서버의 ACE Music V1 Flash 가 만듭니다.
+
+ACE 는 이 서버 프로세스가 곡을 만들 때만 띄우고 끝나면 내립니다. 그래픽 카드 하나를 ComfyUI 와 나눠 쓰므로
+ComfyUI 의 대기열이 빌 때까지 기다렸다가 모델을 내리게 하고, ACE 를 띄워 곡을 만든 뒤 ACE 를 끕니다.
+ACE 는 이 컨테이너의 루프백(127.0.0.1)에서만 듣고, 바깥에서는 닿지 않습니다.
+
+곡 하나를 만드는 순서:
+    write_song   GLM 이 제목, 곡 설명(영어), 가사를 씁니다
+    free_gpu     ComfyUI 가 놀 때까지 기다렸다가 모델을 내립니다
+    Ace.start    ACE 를 띄우고 모델이 다 올라올 때까지 기다립니다
+    Ace.render   곡을 만들고 mp3 와 표지를 받습니다
+    Ace.stop     ACE 를 끄고 그래픽 카드 메모리를 돌려줍니다
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+GLM_URL = os.environ.get("SOLO_GLM_URL", "https://api.z.ai/api/coding/paas/v4/chat/completions")
+GLM_MODEL = os.environ.get("SOLO_GLM_MODEL", "glm-5.3")
+GLM_KEY = os.environ.get("ZAI_API_KEY", "")
+ACE_BIN = os.environ.get("SOLO_ACE_BIN", "")
+ACE_MODELS = os.environ.get("SOLO_ACE_MODELS", "")
+ACE_OUT = os.environ.get("SOLO_ACE_OUT", "")
+ACE_PORT = int(os.environ.get("SOLO_ACE_PORT", "23765"))
+COMFY_URL = os.environ.get("SOLO_COMFY_URL", "").rstrip("/")
+# 컨테이너는 root 로 돌지만 ACE 폴더는 호스트 사용자 것입니다. ACE 를 그 사용자로 띄워 폴더 주인을 섞지 않습니다.
+ACE_UID = int(os.environ["SOLO_ACE_UID"]) if os.environ.get("SOLO_ACE_UID") else None
+ACE_GID = int(os.environ["SOLO_ACE_GID"]) if os.environ.get("SOLO_ACE_GID") else None
+# ACE 와 그 아래 라이브러리(triton, flashinfer)가 홈 아래에 캐시를 둡니다. 비우면 서버의 홈을 그대로 씁니다.
+ACE_HOME = os.environ.get("SOLO_ACE_HOME", "")
+ACE_LOG = os.environ.get("SOLO_ACE_LOG", "")
+# ACE 의 10GB 모드는 두 모델을 합쳐 8.4GiB 를 씁니다. 여유를 조금 두고 이만큼 비어야 띄웁니다.
+NEED_FREE_MIB = int(os.environ.get("SOLO_ACE_NEED_MIB", "9000"))
+
+CAPTION_MAX = 600
+SONG_TEXT_MAX = 4000  # ACE 는 곡 설명과 가사를 합쳐 4,096 자까지 읽습니다
+IDEA_MAX = 2000
+GPU_WAIT_SECONDS = 30 * 60
+LOAD_SECONDS = 20 * 60
+RENDER_SECONDS = 40 * 60
+POLL_SECONDS = 2.0
+DONE = ("complete", "stopped", "failed", "paused")
+
+
+class MakeError(Exception):
+    """화면에 보여 줄 실패입니다. code 는 messages 의 문구 코드입니다."""
+
+    def __init__(self, code: str, **args) -> None:
+        super().__init__(code)
+        self.code = code
+        self.args_ = args
+
+
+def enabled() -> bool:
+    return bool(ACE_BIN and GLM_KEY)
+
+
+@dataclass(frozen=True)
+class Song:
+    title: str
+    caption: str
+    lyrics: str
+    language: str
+
+
+# ---------------------------------------------------------------- GLM 이 곡을 씁니다
+
+SYSTEM = """You write songs for ACE Music V1 Flash, a text-to-music model.
+Reply with one JSON object and nothing else:
+{"title": "...", "caption": "...", "lyrics": "...", "language": "xx"}
+
+title: a short song title in the language of the lyrics.
+caption: in English, 150 to 500 characters, describing only what a listener hears:
+  a specific genre and style, the voice (gender, register, manner), the instruments that carry the song,
+  mood and how the energy moves, production, and a tempo such as "96 BPM".
+  Describe the sound; never name an artist. Avoid contradictions. For an instrumental say "instrumental".
+lyrics: lines grouped into sections, each section starting with a tag in square brackets and a short
+  arrangement note after a dash, such as "[Verse 1 - Soft Female Vocal, Piano Only]".
+  Use [Intro], [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Final Chorus], [Outro] and the like.
+  Number repeated verses and write the chorus words out again every time the chorus returns.
+  One singable phrase per line, similar line lengths within a section. Background vocals go in parentheses.
+  No emoji, no numbering, no stage directions outside tags.
+  A three-minute song: two verses, a pre-chorus, two or three choruses and a bridge.
+  For an instrumental, write only tags with no sung lines.
+language: the two-letter code of the sung language, such as "ko", "en" or "ja".
+Unless the request names a language, sing in the language the request is written in.
+caption and lyrics together must stay under 3,800 characters."""
+
+
+def _ask_glm(messages: list[dict]) -> str:
+    body = json.dumps({
+        "model": GLM_MODEL, "messages": messages, "temperature": 0.9,
+        "thinking": {"type": "disabled"},  # 곡 쓰기에는 생각 단계가 필요 없고 기다림만 늘어납니다
+    }).encode()
+    request = urllib.request.Request(GLM_URL, data=body, headers={
+        "Authorization": f"Bearer {GLM_KEY}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=180) as reply:
+            data = json.load(reply)
+    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        raise MakeError("make.glm_failed", reason=str(error)[:120]) from error
+    try:
+        return data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as error:
+        raise MakeError("make.glm_failed", reason="empty reply") from error
+
+
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
+
+
+def parse_song(text: str, *, given_lyrics: str = "", instrumental: bool = False) -> Song:
+    """GLM 의 답을 곡 하나로 읽습니다. 직접 쓴 가사가 있으면 GLM 이 고친 가사 대신 그것을 씁니다."""
+    raw = _FENCE.sub("", text.strip())
+    start, end = raw.find("{"), raw.rfind("}")
+    try:
+        data = json.loads(raw[start:end + 1]) if start >= 0 < end else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise MakeError("make.glm_failed", reason="not JSON")
+    title = " ".join(str(data.get("title") or "").split())[:120]
+    caption = " ".join(str(data.get("caption") or "").split())[:CAPTION_MAX]
+    lyrics = given_lyrics.strip() or str(data.get("lyrics") or "").strip()
+    if instrumental and not given_lyrics.strip():
+        lyrics = "\n\n".join(line for line in lyrics.splitlines() if line.strip().startswith("["))
+    language = str(data.get("language") or "").strip().lower()
+    if not caption or not title:
+        raise MakeError("make.glm_failed", reason="missing title or caption")
+    lyrics = lyrics[:max(0, SONG_TEXT_MAX - len(caption))]
+    return Song(title, caption, lyrics, language if re.fullmatch(r"[a-z]{2}", language) else "")
+
+
+def request_text(idea: str, lyrics: str, instrumental: bool) -> str:
+    parts = [f"Song request:\n{idea.strip()}"]
+    if lyrics.strip():
+        parts.append("The lyrics are already written; keep them exactly as they are and write only the title, "
+                     f"caption and language for them:\n{lyrics.strip()}")
+    if instrumental:
+        parts.append("Make it an instrumental: no sung words.")
+    return "\n\n".join(parts)
+
+
+def write_song(idea: str, lyrics: str = "", instrumental: bool = False) -> Song:
+    reply = _ask_glm([{"role": "system", "content": SYSTEM},
+                      {"role": "user", "content": request_text(idea, lyrics, instrumental)}])
+    return parse_song(reply, given_lyrics=lyrics, instrumental=instrumental)
+
+
+# ---------------------------------------------------------------- 그래픽 카드를 비웁니다
+
+def _http(url: str, body: dict | None = None, timeout: float = 30) -> dict:
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=timeout) as reply:
+        raw = reply.read()
+    return json.loads(raw) if raw else {}
+
+
+def free_mib() -> int | None:
+    """첫 그래픽 카드의 빈 메모리(MiB)입니다. nvidia-smi 가 없으면 모릅니다."""
+    if not shutil.which("nvidia-smi"):
+        return None
+    out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                         capture_output=True, text=True, timeout=20, check=False)
+    first = out.stdout.strip().splitlines()[:1]
+    return int(first[0]) if out.returncode == 0 and first and first[0].strip().isdigit() else None
+
+
+def comfy_busy() -> bool:
+    if not COMFY_URL:
+        return False
+    queue = _http(f"{COMFY_URL}/queue")
+    return bool(queue.get("queue_running") or queue.get("queue_pending"))
+
+
+def free_gpu(clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
+    """ComfyUI 가 하던 일을 마칠 때까지 기다리고, 모델을 내리게 한 뒤, ACE 가 들어갈 자리가 생기는지 봅니다.
+    ComfyUI 컨테이너는 그대로 둡니다. 내린 모델은 ComfyUI 가 다음 작업 때 스스로 다시 올립니다."""
+    deadline = clock() + GPU_WAIT_SECONDS
+    while True:
+        try:
+            busy = comfy_busy()
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            busy = False  # ComfyUI 가 꺼져 있으면 비울 것도 없습니다
+        if not busy:
+            break
+        if clock() > deadline:
+            raise MakeError("make.gpu_busy")
+        sleep(5)
+    if COMFY_URL:
+        try:
+            _http(f"{COMFY_URL}/free", {"unload_models": True, "free_memory": True})
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            pass
+    while (free := free_mib()) is not None and free < NEED_FREE_MIB:
+        if clock() > deadline:
+            raise MakeError("make.gpu_busy")
+        sleep(3)
+
+
+# ---------------------------------------------------------------- ACE 를 띄우고 곡을 만듭니다
+
+@dataclass
+class Rendered:
+    mp3: bytes
+    cover: bytes | None
+    duration: float
+
+
+class Ace:
+    """곡 하나를 만드는 동안만 사는 ACE 서비스입니다. 새 프로세스 그룹으로 띄워 끌 때 일꾼까지 한꺼번에 끕니다."""
+
+    def __init__(self, log_path: Path) -> None:
+        self.base = f"http://127.0.0.1:{ACE_PORT}"
+        self.log_path = log_path
+        self.process: subprocess.Popen | None = None
+
+    def command(self) -> list[str]:
+        cmd = [ACE_BIN, "serve", "--port", str(ACE_PORT)]
+        if ACE_MODELS:
+            cmd += ["--models", ACE_MODELS]
+        if ACE_OUT:
+            cmd += ["--out", ACE_OUT]
+        return cmd
+
+    def start(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, "HOME": ACE_HOME} if ACE_HOME else None
+        with self.log_path.open("ab") as log:
+            self.process = subprocess.Popen(self.command(), stdin=subprocess.DEVNULL, stdout=log,
+                                            stderr=subprocess.STDOUT, start_new_session=True, env=env,
+                                            user=ACE_UID, group=ACE_GID, extra_groups=[] if ACE_GID else None)
+        deadline = clock() + LOAD_SECONDS
+        while clock() < deadline:
+            if self.process.poll() is not None:
+                raise MakeError("make.ace_failed", reason=self.log_tail())
+            try:
+                readiness = _http(f"{self.base}/api/info", timeout=5).get("readiness")
+            except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError):
+                readiness = None
+            if readiness == "ready":
+                return
+            if readiness == "failed":
+                raise MakeError("make.ace_failed", reason=self.log_tail())
+            time.sleep(POLL_SECONDS)
+        raise MakeError("make.ace_failed", reason="the models did not load in time")
+
+    def render(self, song: Song, duration: float | None, on_progress: Callable[[float], None],
+               clock: Callable[[], float] = time.monotonic) -> Rendered:
+        request = {"caption": song.caption, "lyrics": song.lyrics}
+        if song.language:
+            request["language"] = song.language
+        if duration:
+            request["duration"] = duration
+        session = _http(f"{self.base}/api/sessions", request)["id"]
+        seen, planned, heard, status = 0, duration or 0.0, 0.0, "running"
+        deadline = clock() + RENDER_SECONDS
+        while status not in DONE:
+            if clock() > deadline:
+                raise MakeError("make.ace_failed", reason="the song took too long")
+            page = _http(f"{self.base}/api/sessions/{session}/events?since={seen}", timeout=30)
+            for event in page.get("events", []):
+                seen = max(seen, event.get("seq", seen))
+                if event.get("event") == "metadata":
+                    planned = float((event.get("metadata") or {}).get("duration") or planned)
+                elif event.get("event") == "audio":
+                    heard = event.get("end", 0) / event.get("sample_rate", 48000)
+                elif event.get("event") == "error":
+                    raise MakeError("make.ace_failed", reason=str(event.get("message", ""))[:200])
+            status = page.get("status", status)
+            if planned:
+                on_progress(min(heard / planned, 1.0))
+            if status not in DONE:
+                time.sleep(POLL_SECONDS)
+        if status != "complete":
+            raise MakeError("make.ace_failed", reason=status)
+        with urllib.request.urlopen(f"{self.base}/api/sessions/{session}/mp3", timeout=120) as reply:
+            mp3 = reply.read()
+        try:
+            with urllib.request.urlopen(f"{self.base}/api/sessions/{session}/cover", timeout=30) as reply:
+                cover = reply.read() if reply.headers.get_content_maintype() == "image" else None
+        except (urllib.error.URLError, TimeoutError):
+            cover = None
+        return Rendered(mp3, cover, heard or planned)
+
+    def stop(self) -> None:
+        """ACE 에 끄라고 하고, 1분 안에 안 꺼지면 일꾼까지 강제로 끕니다."""
+        process = self.process
+        if process is None or process.poll() is not None:
+            return
+        try:
+            _http(f"{self.base}/api/shutdown", {}, timeout=10)
+            process.wait(timeout=60)
+        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, subprocess.TimeoutExpired):
+            pass
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=30)
+
+    def log_tail(self) -> str:
+        try:
+            lines = self.log_path.read_text(errors="replace").strip().splitlines()
+        except OSError:
+            return ""
+        return " / ".join(lines[-3:])[-300:]
+
+
+async def run_ace(song: Song, duration: float | None, log_path: Path,
+                  on_stage: Callable[[str], None], on_progress: Callable[[float], None]) -> Rendered:
+    """그래픽 카드를 비우고 ACE 로 곡을 만든 뒤 ACE 를 끕니다. 취소되거나 실패해도 ACE 는 꼭 끕니다."""
+    on_stage("make.waiting_gpu")
+    await asyncio.to_thread(free_gpu)
+    ace = Ace(log_path)
+    try:
+        on_stage("make.loading")
+        await asyncio.to_thread(ace.start)
+        on_stage("make.rendering")
+        return await asyncio.to_thread(ace.render, song, duration, on_progress)
+    finally:
+        await asyncio.shield(asyncio.to_thread(ace.stop))

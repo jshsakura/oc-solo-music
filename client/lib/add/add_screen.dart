@@ -57,9 +57,15 @@ class _AddScreenState extends State<AddScreen> {
   /// 이미 한 번 넣어 준 클립보드 글입니다. 지운 뒤 탭을 다시 열어도 또 넣지 않습니다.
   String? _pasted;
 
+  /// 서버가 곡 만들기를 켜 두었는지입니다. 켜 둔 서버에서만 만들기 카드를 보여 줍니다.
+  bool _canMake = false;
+
   @override
   void initState() {
     super.initState();
+    widget.api.canMake().then((on) {
+      if (mounted && on) setState(() => _canMake = true);
+    });
     // 탭 화면은 앱이 뜰 때 한꺼번에 만들어지므로 여기서 클립보드를 읽으면 누르지도 않았는데 읽게 됩니다.
     // 폰 브라우저는 클립보드를 읽을 때마다 붙여넣기 확인 풍선을 띄우므로, 웹에서는 저절로 읽지 않고
     // 입력칸의 붙여넣기 단추를 누를 때만 읽습니다. 앱은 풍선이 없어 탭을 열 때 알아서 넣습니다.
@@ -166,6 +172,23 @@ class _AddScreenState extends State<AddScreen> {
         : _say(s.uploadDone(added, skipped), bad: failure != null);
   }
 
+  Future<void> _openMake() async {
+    final s = S.of(context);
+    final queued = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Palette.surface,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => MakeSheet(api: widget.api),
+    );
+    if (queued != true || !mounted) return;
+    _say(s.makeQueued);
+    await widget.watch.refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -216,6 +239,10 @@ class _AddScreenState extends State<AddScreen> {
               ),
               const SizedBox(height: 14),
               _UploadCard(progress: _uploading, onTap: _upload),
+              if (_canMake) ...[
+                const SizedBox(height: 10),
+                _MakeCard(onTap: _openMake),
+              ],
               const SizedBox(height: 16),
               Deck(
                 api: widget.api,
@@ -541,7 +568,7 @@ class _JobRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${s.suno} · $text',
+                  '${job.isMake ? s.crateMade : s.suno} · $text',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: Palette.faint),
@@ -593,6 +620,251 @@ class _JobRow extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 곡 만들기 카드입니다. [_UploadCard] 와 같은 모양으로 둡니다.
+class _MakeCard extends StatelessWidget {
+  const _MakeCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return Semantics(
+      button: true,
+      label: s.makeTitle,
+      child: Material(
+        color: Palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          key: const Key('make-open'),
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Palette.line),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Palette.butter,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.music_note_rounded,
+                    size: 24,
+                    color: Palette.ink,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.makeTitle,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        s.makeNote,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Palette.faint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 어떤 곡을 만들지 받는 시트입니다. 대기열에 넣으면 true 로 닫힙니다.
+class MakeSheet extends StatefulWidget {
+  const MakeSheet({super.key, required this.api});
+
+  final Api api;
+
+  @override
+  State<MakeSheet> createState() => _MakeSheetState();
+}
+
+class _MakeSheetState extends State<MakeSheet> {
+  final _idea = TextEditingController();
+  final _lyrics = TextEditingController();
+  bool _instrumental = false;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _idea.dispose();
+    _lyrics.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final idea = _idea.text.trim();
+    if (idea.isEmpty || _sending) return;
+    final s = S.of(context);
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.api.make(
+        idea: idea,
+        lyrics: _instrumental ? '' : _lyrics.text.trim(),
+        instrumental: _instrumental,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on Exception catch (e) {
+      if (mounted) setState(() => _error = s.describe(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  InputDecoration _box(String hint) => InputDecoration(
+    hintText: hint,
+    hintStyle: const TextStyle(color: Palette.faint),
+    counterText: '',
+    filled: true,
+    fillColor: Palette.ground,
+    contentPadding: const EdgeInsets.all(14),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: Palette.line),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: Palette.ink),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        24 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              s.makeTitle,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              s.makeNote,
+              style: const TextStyle(fontSize: 13, color: Palette.secondary),
+            ),
+            const SizedBox(height: 16),
+            // 폰 브라우저가 입력칸을 누를 때 확대하지 않도록 글자를 16 으로 둡니다.
+            TextField(
+              key: const Key('make-idea'),
+              controller: _idea,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 4,
+              maxLength: 2000,
+              style: const TextStyle(fontSize: 16),
+              cursorColor: Palette.ink,
+              decoration: _box(s.makeIdeaHint),
+            ),
+            if (!_instrumental) ...[
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('make-lyrics'),
+                controller: _lyrics,
+                minLines: 3,
+                maxLines: 8,
+                style: const TextStyle(fontSize: 16),
+                cursorColor: Palette.ink,
+                decoration: _box(s.makeLyricsHint),
+              ),
+            ],
+            SwitchListTile.adaptive(
+              key: const Key('make-instrumental'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              title: Text(
+                s.makeInstrumental,
+                style: const TextStyle(fontSize: 14),
+              ),
+              activeTrackColor: Palette.ink,
+              activeThumbColor: Palette.butter,
+              inactiveTrackColor: Palette.sunk,
+              inactiveThumbColor: Palette.off,
+              trackOutlineColor: const WidgetStatePropertyAll(
+                Colors.transparent,
+              ),
+              value: _instrumental,
+              onChanged: (on) => setState(() => _instrumental = on),
+            ),
+            const SizedBox(height: 8),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(fontSize: 12, color: Palette.bad),
+                ),
+              ),
+            ListenableBuilder(
+              listenable: _idea,
+              builder: (context, _) => FilledButton(
+                key: const Key('make-send'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Palette.butter,
+                  foregroundColor: Palette.ink,
+                  disabledBackgroundColor: Palette.sunk,
+                  disabledForegroundColor: Palette.faint,
+                  minimumSize: const Size.fromHeight(56),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: _idea.text.trim().isEmpty || _sending ? null : _send,
+                child: _sending
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Palette.ink,
+                        ),
+                      )
+                    : Text(s.makeSubmit),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

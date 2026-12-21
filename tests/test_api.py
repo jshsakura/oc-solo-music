@@ -229,7 +229,7 @@ def test_malformed_progress_line_is_not_read_as_progress():
 
 
 def test_app_reports_no_android_build_until_one_is_shipped(client):
-    assert client.get("/api/app").json() == {"android": None}
+    assert client.get("/api/app").json() == {"android": None, "make": False}
     assert client.get("/solo.apk").status_code == 404
 
 

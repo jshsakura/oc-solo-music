@@ -97,6 +97,61 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "This QR code is invalid or expired. Show a new one on the web",
         "ja": "QR コードが正しくないか期限切れです。Web で新しい QR を表示してください",
     },
+    "job.stopped_making": {
+        "ko": "곡 만들기를 멈췄습니다",
+        "en": "Making stopped",
+        "ja": "曲づくりを止めました",
+    },
+    "make.unavailable": {
+        "ko": "이 서버에는 곡 만들기가 켜져 있지 않습니다",
+        "en": "Making songs isn't set up on this server",
+        "ja": "このサーバーでは曲づくりが使えません",
+    },
+    "make.bad_request": {
+        "ko": "어떤 곡을 만들지 {limit}자 안에서 적어 주세요",
+        "en": "Describe the song in up to {limit} characters",
+        "ja": "どんな曲にするか {limit} 文字以内で書いてください",
+    },
+    "make.bad_duration": {
+        "ko": "곡 길이는 10초에서 600초 사이로 정합니다",
+        "en": "The length must be between 10 and 600 seconds",
+        "ja": "曲の長さは 10 秒から 600 秒の間で決めます",
+    },
+    "make.writing": {
+        "ko": "가사와 곡 설명을 쓰는 중입니다",
+        "en": "Writing the lyrics and the sound",
+        "ja": "歌詞と曲の説明を書いています",
+    },
+    "make.waiting_gpu": {
+        "ko": "그래픽 카드가 비기를 기다리는 중입니다",
+        "en": "Waiting for the graphics card",
+        "ja": "グラフィックカードが空くのを待っています",
+    },
+    "make.loading": {
+        "ko": "음악 모델을 올리는 중입니다",
+        "en": "Loading the music model",
+        "ja": "音楽モデルを読み込んでいます",
+    },
+    "make.rendering": {
+        "ko": "곡을 만드는 중입니다",
+        "en": "Making the song",
+        "ja": "曲を作っています",
+    },
+    "make.glm_failed": {
+        "ko": "가사를 쓰지 못했습니다: {reason}",
+        "en": "Couldn't write the lyrics: {reason}",
+        "ja": "歌詞を書けませんでした: {reason}",
+    },
+    "make.gpu_busy": {
+        "ko": "그래픽 카드가 30분 넘게 다른 일을 하고 있어 멈췄습니다. 다시 시도해 주세요",
+        "en": "The graphics card stayed busy for 30 minutes. Try again later",
+        "ja": "グラフィックカードが 30 分以上ほかの作業中だったので止めました。もう一度お試しください",
+    },
+    "make.ace_failed": {
+        "ko": "곡을 만들지 못했습니다: {reason}",
+        "en": "Couldn't make the song: {reason}",
+        "ja": "曲を作れませんでした: {reason}",
+    },
     "device.not_found": {
         "ko": "기기를 찾지 못했습니다",
         "en": "Device not found",

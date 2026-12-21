@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, library, messages, suno_record, tags, upload
+from . import auth, library, maker, messages, suno_record, tags, upload
 from .messages import msg
 from .serving import ranged_file
 
@@ -46,13 +46,14 @@ RESULT_LINE = re.compile(r"^\[(\w+)\] (.+?): (.*)$")
 PROGRESS_LINE = re.compile(r"^\[progress\] (\d+(?:\.\d+)?)$")
 MAX_JOBS_KEPT = 30
 
-ACTIVE = ("queued", "recording")
+ACTIVE = ("queued", "recording", "making")
 UPLOAD_MAX = 300 * 1024 * 1024  # 올리는 파일 하나의 상한입니다
 
 jobs: list[dict] = []
-# 수노 녹음은 곡 길이만큼 걸려서 한 곡씩 차례로 처리합니다.
+# 녹음과 곡 만들기는 한 대기열에서 한 곡씩 차례로 처리합니다. 종류 → 대기열이고, 지금은 모든 종류가 같은 대기열을 씁니다.
 queues: dict[str, asyncio.Queue[dict]] = {}
 running: dict[str, asyncio.subprocess.Process] = {}  # 진행 중인 작업 id → 녹음기 프로세스
+making: dict[str, asyncio.Task] = {}  # 만드는 중인 작업 id → 곡 만들기 작업
 
 
 def track_json(row: sqlite3.Row) -> dict:
@@ -118,14 +119,57 @@ async def record(job: dict) -> None:
         persist(job, status="failed", detail=messages.from_wire(match.group(3)) if match else "\n".join(lines[-3:])[:300])
 
 
-async def worker(kind: str) -> None:
-    queue = queues[kind]
+async def make_song(job: dict) -> None:
+    """GLM 이 곡을 쓰고 ACE 가 소리를 만든 뒤 보관함에 넣습니다. 단계는 작업 설명에, 진행률은 소리 길이로 보여 줍니다."""
+    persist(job, status="making", progress=0.0, detail=msg("make.writing"))
+    request = job["request"]
+    song = await asyncio.to_thread(maker.write_song, request["idea"], request.get("lyrics", ""),
+                                   bool(request.get("instrumental")))
+    persist(job, title=song.title)
+
+    def stage(code: str) -> None:
+        persist(job, detail=msg(code))
+
+    def progress(fraction: float) -> None:
+        job["progress"] = round(0.05 + 0.9 * fraction, 3)
+
+    log = Path(maker.ACE_LOG) if maker.ACE_LOG else LIB / ".ace.log"
+    rendered = await maker.run_ace(song, request.get("duration"), log, stage, progress)
+    track_id = f"ace-{job['id']}"
+    part = LIB / f".{track_id}.mp3"  # 점으로 시작하면 목록 동기화가 건너뜁니다
+    part.write_bytes(rendered.mp3)
+    part.replace(LIB / f"{track_id}.mp3")
+    cover = await asyncio.to_thread(upload.to_jpeg, rendered.cover) if rendered.cover else None
+    library.save(LIB, track_id, {tags.TITLE: song.title, tags.ARTIST: "Solo", tags.GENRE: song.caption,
+                                 tags.LYRICS: song.lyrics, tags.SOURCE: "ace",
+                                 tags.DURATION: f"{rendered.duration:.1f}"}, cover)
+    persist(job, status="done", progress=1.0, detail="")
+
+
+async def run_job(job: dict) -> None:
+    if job["kind"] != "make":
+        await record(job)
+        return
+    task = asyncio.create_task(make_song(job))
+    making[job["id"]] = task
+    try:
+        await task
+    except asyncio.CancelledError:
+        if job["status"] != "canceled":
+            raise
+    except maker.MakeError as error:
+        persist(job, status="failed", detail=msg(error.code, **error.args_))
+    finally:
+        making.pop(job["id"], None)
+
+
+async def worker(queue: asyncio.Queue[dict]) -> None:
     while True:
         job = await queue.get()
         try:
             if job["status"] == "canceled":
                 continue
-            await record(job)
+            await run_job(job)
         except Exception as error:
             persist(job, status="failed", detail=f"{type(error).__name__}: {error}"[:300])
         finally:
@@ -187,15 +231,19 @@ def restore_jobs() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     LIB.mkdir(parents=True, exist_ok=True)
-    queues.update(suno=asyncio.Queue())
+    shared: asyncio.Queue[dict] = asyncio.Queue()
+    queues.update(suno=shared, make=shared)
     restore_jobs()
-    tasks = [asyncio.create_task(worker(kind)) for kind in queues]
+    tasks = [asyncio.create_task(worker(queue)) for queue in {id(q): q for q in queues.values()}.values()]
     # 수노 곡 정보가 아직 파일에 없는 곡을 뒤에서 천천히 채웁니다. 다 채운 뒤에는 아무것도 묻지 않습니다.
     tasks.append(asyncio.create_task(asyncio.to_thread(suno_record.fill_from_suno, LIB)))
     yield
     # 서버가 꺼질 때 녹음기도 함께 끕니다. 남겨 두면 다음에 켜질 때 같은 곡을 한 번 더 받습니다.
     for job_id, process in list(running.items()):
         stop_recorder(process, next((j for j in jobs if j["id"] == job_id), None))
+    for task in list(making.values()):  # 곡 만들기를 멈추면 띄워 둔 ACE 도 함께 꺼집니다
+        task.cancel()
+    await asyncio.gather(*making.values(), return_exceptions=True)
     for task in tasks:
         task.cancel()
 
@@ -300,6 +348,31 @@ async def api_add(body: AddRequest) -> dict:
     return {"queued": sum(enqueue("suno", url, url=url) for url in urls)}
 
 
+class MakeRequest(BaseModel):
+    idea: str
+    lyrics: str = ""
+    instrumental: bool = False
+    duration: float | None = None
+
+
+@app.post("/api/make")
+async def api_make(body: MakeRequest) -> dict:
+    """곡 설명을 받아 만들기 대기열에 넣습니다. 가사를 주면 그 가사로 부르고, 안 주면 GLM 이 씁니다."""
+    if not maker.enabled():
+        raise SoloError(503, "make.unavailable")
+    idea = body.idea.strip()
+    if not idea or len(idea) > maker.IDEA_MAX or len(body.lyrics) > maker.SONG_TEXT_MAX:
+        raise SoloError(400, "make.bad_request", limit=maker.IDEA_MAX)
+    if body.duration is not None and not 10 <= body.duration <= 600:
+        raise SoloError(400, "make.bad_duration")
+    request = {"idea": idea, "lyrics": body.lyrics.strip(), "instrumental": body.instrumental,
+               "duration": body.duration}
+    key = "make:" + secrets.token_hex(6)
+    enqueue("make", key, idea[:60], request=request)
+    job = next(j for j in jobs if j["key"] == key)
+    return {"id": job["id"]}
+
+
 @app.put("/api/upload")
 async def api_upload(request: Request, name: str) -> dict:
     """내가 만들었거나 산 곡 파일 하나를 몸통 그대로 받아 보관함에 넣습니다. 같은 파일은 한 번만 들어갑니다."""
@@ -351,11 +424,13 @@ async def api_cancel(job_id: str) -> dict:
         raise SoloError(404, "job.not_found")
     if job["status"] not in ACTIVE:
         raise SoloError(409, "job.already_finished")
-    stopped = msg("job.stopped_recording" if job["status"] == "recording" else "job.dequeued")
+    stopped = msg({"recording": "job.stopped_recording", "making": "job.stopped_making"}.get(job["status"], "job.dequeued"))
     persist(job, status="canceled", detail=stopped)
     process = running.get(job_id)
     if process is not None:
         stop_recorder(process, job)
+    if (task := making.get(job_id)) is not None:
+        task.cancel()
     return {"canceled": job_id}
 
 
@@ -528,7 +603,7 @@ def apk_info() -> dict | None:
 @app.get("/api/app")
 def api_app():
     """웹 화면이 앱 받기 버튼을 띄울지 정할 때 씁니다."""
-    return {"android": apk_info()}
+    return {"android": apk_info(), "make": maker.enabled()}
 
 
 @app.get("/solo.apk", include_in_schema=False)
