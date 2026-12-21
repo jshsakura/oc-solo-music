@@ -11,13 +11,14 @@ import 'widgets/sleeve.dart';
 import 'widgets/track_menu.dart';
 import 'l10n.dart';
 
-enum Crate { all, liked, suno, uploaded }
+enum Crate { all, liked, suno, uploaded, made }
 
 String _crateName(S s, Crate c) => switch (c) {
   Crate.all => s.crateAll,
   Crate.liked => s.crateLiked,
   Crate.suno => s.crateSuno,
   Crate.uploaded => s.crateUploaded,
+  Crate.made => s.crateMade,
 };
 
 bool _inCrate(Track t, Crate c) => switch (c) {
@@ -25,6 +26,7 @@ bool _inCrate(Track t, Crate c) => switch (c) {
   Crate.liked => t.liked,
   Crate.suno => t.source == 'suno',
   Crate.uploaded => t.source == 'upload',
+  Crate.made => t.source == 'ace',
 };
 
 /// 보관함 목록입니다. 곡을 누르면 그 분류 전체를 대기열로 올리고 그 곡부터 재생합니다.
@@ -68,8 +70,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 만든 곡 칸은 만든 곡이 있을 때만 보입니다. 지운 뒤 그 칸에 머물러 있었다면 전체로 돌아갑니다.
+    final crates = Crate.values
+        .where(
+          (c) => c != Crate.made || widget.tracks.any((t) => _inCrate(t, c)),
+        )
+        .toList(growable: false);
+    final crate = crates.contains(_crate) ? _crate : Crate.all;
     final shown = widget.tracks
-        .where((t) => _inCrate(t, _crate))
+        .where((t) => _inCrate(t, crate))
         .toList(growable: false);
     final likes = widget.tracks.where((t) => t.liked).length;
     final waiting = widget.loading && widget.tracks.isEmpty;
@@ -114,51 +123,55 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     decoration: const BoxDecoration(
                       border: Border(bottom: BorderSide(color: Palette.line)),
                     ),
-                    child: Row(
-                      children: [
-                        for (final c in Crate.values)
-                          MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: GestureDetector(
-                              onTap: () {
-                                if (c == _crate) return;
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _crate = c;
-                                  _shownAt = DateTime.now();
-                                });
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 220),
-                                height: 36,
-                                margin: const EdgeInsets.only(right: 18),
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      color: c == _crate
-                                          ? Palette.ink
-                                          : Colors.transparent,
-                                      width: 2,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const ClampingScrollPhysics(),
+                      child: Row(
+                        children: [
+                          for (final c in crates)
+                            MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: GestureDetector(
+                                onTap: () {
+                                  if (c == crate) return;
+                                  HapticFeedback.selectionClick();
+                                  setState(() {
+                                    _crate = c;
+                                    _shownAt = DateTime.now();
+                                  });
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 220),
+                                  height: 36,
+                                  margin: const EdgeInsets.only(right: 18),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: c == crate
+                                            ? Palette.ink
+                                            : Colors.transparent,
+                                        width: 2,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  _crateName(S.of(context), c),
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: c == _crate
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: c == _crate
-                                        ? Palette.ink
-                                        : Palette.faint,
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    _crateName(S.of(context), c),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: c == crate
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: c == crate
+                                          ? Palette.ink
+                                          : Palette.faint,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -166,7 +179,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               body: LoadSwitch(
                 loading: waiting,
                 skeleton: const _ListSkeleton(),
-                child: _body(shown),
+                child: _body(shown, crate),
               ),
             ),
           ),
@@ -175,7 +188,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget _body(List<Track> shown) {
+  Widget _body(List<Track> shown, Crate crate) {
     if (widget.error != null && widget.tracks.isEmpty) {
       return Center(
         child: Column(
@@ -199,7 +212,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       );
     }
     return ListView.separated(
-      key: ValueKey(_crate),
+      key: ValueKey(crate),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       itemCount: shown.length,
       separatorBuilder: (_, _) => const Divider(height: 1, color: Palette.sunk),

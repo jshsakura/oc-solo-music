@@ -12,6 +12,26 @@ A self-hosted personal music player. Paste a link to a Suno song you made, or up
 - 재생기는 설치 없이 쓰는 웹앱(PWA)입니다. 아이폰 사파리에서 화면을 꺼도 다음 곡으로 넘어가며 이어 재생되고, 잠금 화면 컨트롤과 표지가 나옵니다.
 - 네트워크가 끊기면 다음 곡으로 넘기지 않고 끊긴 자리부터 다시 받습니다.
 
+## 곡 만들기 (선택)
+
+서버에 [ACE Music V1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)와 GLM API 키가 있으면 추가 탭에 **곡 만들기** 카드가 나옵니다. 어떤 곡인지 한두 줄로 적으면 GLM 이 제목, 곡 설명, 가사를 쓰고, 같은 서버의 ACE 가 소리를 만들어 보관함의 "만든 곡" 상자에 넣습니다. 가사를 직접 쓰면 그대로 부르고, 연주곡도 고를 수 있습니다.
+
+- ACE 는 곡을 만들 때만 Solo 가 띄우고 끝나면 끕니다. 컨테이너 안의 루프백에서만 듣고 밖으로 열지 않습니다.
+- 그래픽 카드를 ComfyUI 와 함께 쓴다면 `SOLO_COMFY_URL` 을 정합니다. Solo 는 ComfyUI 의 대기열이 빌 때까지 기다렸다가 `/free` 로 모델을 내리게 한 뒤 ACE 를 띄웁니다. ComfyUI 는 다음 작업 때 모델을 다시 올립니다.
+- ComfyUI 가 먼저입니다. 곡을 만드는 중이든 켜 둔 채 쉬는 중이든 ComfyUI 에 일이 들어오면 ACE 를 10초 안에 끄고 카드를 통째로 내줍니다. ComfyUI 가 90초 동안 조용해지면 그 곡을 처음부터 다시 만듭니다.
+- 곡을 마친 ACE 는 `SOLO_ACE_LINGER` 초(기본 300) 동안 켜 둡니다. 대기열에 쌓인 다음 곡은 모델을 다시 올리지 않고 바로 시작합니다.
+- 녹음과 곡 만들기는 한 대기열에서 한 곡씩 차례로 돕니다.
+
+| 변수 | 설명 |
+|---|---|
+| `ZAI_API_KEY` | z.ai GLM API 키. 없으면 곡 만들기가 꺼집니다 |
+| `SOLO_GLM_MODEL` | 가사와 곡 설명을 쓸 모델(기본 `glm-5.3`) |
+| `SOLO_ACE_BIN` | `acemusic` 프로그램 경로. 없으면 곡 만들기가 꺼집니다 |
+| `SOLO_ACE_MODELS`, `SOLO_ACE_OUT` | ACE 모델 폴더와 ACE 가 곡을 남기는 폴더 |
+| `SOLO_ACE_UID`, `SOLO_ACE_GID`, `SOLO_ACE_HOME` | ACE 를 띄울 사용자와 그 홈(캐시 위치) |
+| `SOLO_COMFY_URL` | 그래픽 카드를 함께 쓰는 ComfyUI 주소 |
+| `SOLO_ACE_LINGER` | 곡을 마친 ACE 를 켜 두는 초. 0 이면 곡마다 끕니다 |
+
 ## 담는 곡의 범위
 
 Solo 는 **내가 만든 곡과 정당하게 가진 곡만** 담는 개인용 재생기입니다.

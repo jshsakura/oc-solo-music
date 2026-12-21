@@ -126,7 +126,7 @@ class Job {
     },
   );
 
-  static const active = {'queued', 'recording'};
+  static const active = {'queued', 'recording', 'making'};
 
   final String id;
   final String kind;
@@ -143,7 +143,10 @@ class Job {
   final double? duration;
 
   bool get isActive => active.contains(status);
-  bool get isRunning => status == 'recording';
+  bool get isRunning => status == 'recording' || status == 'making';
+
+  /// 수노 녹음이 아니라 이 서버에서 새로 만드는 곡입니다.
+  bool get isMake => kind == 'make';
   String get label => title.isNotEmpty ? title : url;
 }
 
@@ -164,6 +167,7 @@ enum ApiFail {
   pair,
   devices,
   info,
+  make,
 }
 
 /// 서버가 이 요청을 누구로 보는지입니다.
@@ -311,6 +315,36 @@ class Api {
     final android = (jsonDecode(res.body) as Map<String, dynamic>)['android'];
     return android is Map<String, dynamic> ? AppBuild.fromJson(android) : null;
   }
+
+  /// 이 서버에서 곡 만들기를 쓸 수 있는지입니다. 못 물어보면 없는 것으로 봅니다.
+  Future<bool> canMake() async {
+    try {
+      final res = await _client.get(_at('/api/app'));
+      if (res.statusCode != 200) return false;
+      final body = jsonDecode(res.body);
+      return body is Map && body['make'] == true;
+    } on Exception {
+      return false;
+    }
+  }
+
+  /// 곡 설명으로 새 곡을 만들기 대기열에 넣습니다. 가사를 비우면 서버가 씁니다.
+  Future<void> make({
+    required String idea,
+    String lyrics = '',
+    bool instrumental = false,
+  }) => _json(
+    _client.post(
+      _at('/api/make'),
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        'idea': idea,
+        'lyrics': lyrics,
+        'instrumental': instrumental,
+      }),
+    ),
+    ApiFail.make,
+  );
 
   Uri downloadUri(String id) => _at('/api/download/${Uri.encodeComponent(id)}');
 

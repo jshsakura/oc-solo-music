@@ -74,3 +74,15 @@ def add_file(lib: Path, src: Path, track_id: str, fallback_title: str) -> dict:
     library.save(lib, track_id, {tags.TITLE: title[:200], tags.SOURCE: "upload"},
                  cover.read_bytes() if cover.exists() else None)
     return {"id": track_id, "title": title[:200]}
+
+
+def to_jpeg(image: bytes) -> bytes | None:
+    """받은 그림(png, webp, jpeg)을 표지 크기의 jpeg 로 바꿉니다. 읽지 못하면 표지 없이 둡니다."""
+    try:
+        out = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0", "-frames:v", "1", "-vf",
+             f"scale={COVER_SIZE}:{COVER_SIZE}:force_original_aspect_ratio=decrease", "-f", "mjpeg", "pipe:1"],
+            input=image, capture_output=True, check=False, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout if out.returncode == 0 and out.stdout else None

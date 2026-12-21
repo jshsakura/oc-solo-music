@@ -178,16 +178,34 @@ class _Meter extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    s.recordingPct((p * 100).round()),
+                    job.isMake
+                        ? s.makingPct((p * 100).round())
+                        : s.recordingPct((p * 100).round()),
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: _DeckColors.text,
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 10),
+                  // 곡을 만들 때는 시간 대신 지금 하는 단계를 보여 줍니다.
+                  if (job.isMake)
+                    Expanded(
+                      child: Text(
+                        job.detail,
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: _DeckColors.dim,
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
                   // 수노가 곡 길이를 알려 줬을 때만 시간을 보여 줍니다.
-                  if (total != null)
+                  if (total != null && !job.isMake)
                     Text(
                       '${formatTime(p * total)} / ${formatTime(total)}',
                       style: const TextStyle(

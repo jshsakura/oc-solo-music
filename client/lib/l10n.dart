@@ -129,6 +129,16 @@ abstract class S {
   String recordingPct(int p);
   String nextCount(int n);
   String get tapeHint;
+  // 만들기
+  String get crateMade;
+  String get makeTitle;
+  String get makeNote;
+  String get makeIdeaHint;
+  String get makeLyricsHint;
+  String get makeInstrumental;
+  String get makeSubmit;
+  String get makeQueued;
+  String makingPct(int p);
   // 올리기
   String get uploadTitle;
   String get uploadNote;
@@ -406,6 +416,25 @@ class _Ko extends S {
   String nextCount(int n) => '다음 $n곡';
   @override
   String get tapeHint => '주소를 넣으면 테이프가 들어갑니다';
+  // 만들기
+  @override
+  String get crateMade => '만든 곡';
+  @override
+  String get makeTitle => '곡 만들기';
+  @override
+  String get makeNote => '어떤 곡인지 적으면 이 서버가 가사와 소리를 만듭니다';
+  @override
+  String get makeIdeaHint => '예: 비 오는 오후에 듣는 잔잔한 재즈 피아노, 여자 보컬';
+  @override
+  String get makeLyricsHint => '가사 (비워 두면 대신 씁니다)';
+  @override
+  String get makeInstrumental => '노래 없이 연주만';
+  @override
+  String get makeSubmit => '만들기';
+  @override
+  String get makeQueued => '만들기 대기열에 넣었습니다';
+  @override
+  String makingPct(int p) => '만드는 중 $p%';
   // 올리기
   @override
   String get uploadTitle => '파일 올리기';
@@ -555,6 +584,7 @@ class _Ko extends S {
     ApiFail.pair => '기기를 연결하지 못했습니다',
     ApiFail.devices => '기기 목록을 받지 못했습니다',
     ApiFail.info => '곡 정보를 불러오지 못했습니다',
+    ApiFail.make => '곡 만들기를 넣지 못했습니다',
   };
 }
 
@@ -761,6 +791,27 @@ class _En extends S {
   @override
   String get tapeHint => 'Add a link and a tape goes in';
   // 올리기
+  // Make
+  @override
+  String get crateMade => 'Made';
+  @override
+  String get makeTitle => 'Make a song';
+  @override
+  String get makeNote =>
+      'Describe a song and this server writes the lyrics and makes the sound';
+  @override
+  String get makeIdeaHint =>
+      'e.g. Calm jazz piano for a rainy afternoon, female vocal';
+  @override
+  String get makeLyricsHint => 'Lyrics (leave empty to have them written)';
+  @override
+  String get makeInstrumental => 'Instrumental only';
+  @override
+  String get makeSubmit => 'Make';
+  @override
+  String get makeQueued => 'Added to the queue';
+  @override
+  String makingPct(int p) => 'Making $p%';
   @override
   String get uploadTitle => 'Upload files';
   @override
@@ -915,6 +966,7 @@ class _En extends S {
     ApiFail.pair => 'Could not pair the device',
     ApiFail.devices => 'Could not load the devices',
     ApiFail.info => 'Could not load song info',
+    ApiFail.make => 'Could not start making the song',
   };
 }
 
@@ -1113,6 +1165,25 @@ class _Ja extends S {
   @override
   String get tapeHint => 'リンクを入れるとテープが入ります';
   // 올리기
+  // 作る
+  @override
+  String get crateMade => '作った曲';
+  @override
+  String get makeTitle => '曲を作る';
+  @override
+  String get makeNote => 'どんな曲か書くと、このサーバーが歌詞と音を作ります';
+  @override
+  String get makeIdeaHint => '例: 雨の午後に聴く穏やかなジャズピアノ、女性ボーカル';
+  @override
+  String get makeLyricsHint => '歌詞（空ならこちらで書きます）';
+  @override
+  String get makeInstrumental => 'ボーカルなし';
+  @override
+  String get makeSubmit => '作る';
+  @override
+  String get makeQueued => 'キューに入れました';
+  @override
+  String makingPct(int p) => '作成中 $p%';
   @override
   String get uploadTitle => 'ファイルをアップロード';
   @override
@@ -1260,5 +1331,6 @@ class _Ja extends S {
     ApiFail.pair => '端末を接続できませんでした',
     ApiFail.devices => '端末の一覧を取得できませんでした',
     ApiFail.info => '曲の情報を読み込めませんでした',
+    ApiFail.make => '曲づくりを始められませんでした',
   };
 }
