@@ -54,6 +54,9 @@ RENDER_SECONDS = 40 * 60
 POLL_SECONDS = 2.0
 MAX_YIELDS = 6               # ComfyUI 에 자리를 내준 뒤 다시 시도하는 횟수
 YIELD_GRACE_SECONDS = 10     # 자리를 내줄 때는 ACE 가 스스로 꺼지기를 오래 기다리지 않습니다
+COMFY_QUIET_SECONDS = 90     # 자리를 내준 뒤에는 ComfyUI 가 이만큼 조용해야 카드를 되찾습니다. 사진은 몇 장씩 이어서 찍습니다
+# 곡을 마친 ACE 를 이만큼 켜 둡니다. 대기열의 다음 곡은 모델을 다시 올리지 않고 바로 시작합니다. 0 이면 곡마다 끕니다.
+LINGER_SECONDS = float(os.environ.get("SOLO_ACE_LINGER", str(5 * 60)))
 DONE = ("complete", "stopped", "failed", "paused")
 
 
@@ -202,17 +205,24 @@ def make_way() -> None:
         raise Yielded
 
 
-def free_gpu(clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
-    """ComfyUI 가 하던 일을 마칠 때까지 기다리고, 모델을 내리게 한 뒤, ACE 가 들어갈 자리가 생기는지 봅니다.
-    ComfyUI 컨테이너는 그대로 둡니다. 내린 모델은 ComfyUI 가 다음 작업 때 스스로 다시 올립니다."""
+def free_gpu(clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+             quiet: float = 0) -> None:
+    """ComfyUI 가 하던 일을 마치고 quiet 초 동안 조용할 때까지 기다리고, 모델을 내리게 한 뒤,
+    ACE 가 들어갈 자리가 생기는지 봅니다. ComfyUI 컨테이너는 그대로 둡니다.
+    내린 모델은 ComfyUI 가 다음 작업 때 스스로 다시 올립니다."""
     deadline = clock() + GPU_WAIT_SECONDS
+    calm_since: float | None = None
     while True:
         try:
             busy = comfy_busy()
-        except (urllib.error.URLError, TimeoutError, ValueError):
+        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError):
             busy = False  # ComfyUI 가 꺼져 있으면 비울 것도 없습니다
-        if not busy:
-            break
+        if busy:
+            calm_since = None
+        else:
+            calm_since = clock() if calm_since is None else calm_since
+            if clock() - calm_since >= quiet:
+                break
         if clock() > deadline:
             raise MakeError("make.gpu_busy")
         sleep(5)
@@ -331,6 +341,14 @@ class Ace:
                 pass
             process.wait(timeout=30)
 
+    def alive(self) -> bool:
+        if self.process is None or self.process.poll() is not None:
+            return False
+        try:
+            return _http(f"{self.base}/api/info", timeout=5).get("readiness") == "ready"
+        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError):
+            return False
+
     def log_tail(self) -> str:
         try:
             lines = self.log_path.read_text(errors="replace").strip().splitlines()
@@ -339,23 +357,100 @@ class Ace:
         return " / ".join(lines[-3:])[-300:]
 
 
+class _Warm:
+    """곡 사이에 켜 둔 ACE 입니다. 곡을 만드는 일꾼은 하나라 동시에 둘이 넘겨받지 않습니다."""
+
+    def __init__(self) -> None:
+        self.ace: Ace | None = None
+        self.watch: asyncio.Task | None = None
+        self.stopping: asyncio.Task | None = None
+
+
+_warm = _Warm()
+
+
+async def _settle() -> None:
+    """끄고 있는 ACE 가 있으면 다 꺼질 때까지 기다립니다. 새 ACE 와 포트, 카드를 겹쳐 쓰지 않습니다."""
+    if _warm.stopping is not None:
+        await asyncio.shield(_warm.stopping)
+        _warm.stopping = None
+
+
+async def _stop(ace: Ace, grace: float) -> None:
+    _warm.stopping = asyncio.ensure_future(asyncio.to_thread(ace.stop, grace))
+    await _settle()
+
+
+async def _linger(ace: Ace) -> None:
+    """곡을 마친 ACE 를 켜 둡니다. ComfyUI 에 일이 들어오면 바로, 아니면 LINGER_SECONDS 뒤에 끕니다.
+    다음 곡이 넘겨받으면 이 작업은 취소되고 ACE 는 그대로 남습니다."""
+    grace = 60.0
+    try:
+        deadline = time.monotonic() + LINGER_SECONDS
+        while time.monotonic() < deadline:
+            await asyncio.sleep(POLL_SECONDS)
+            await asyncio.to_thread(make_way)
+    except Yielded:
+        grace = YIELD_GRACE_SECONDS
+    _warm.ace = _warm.watch = None
+    await _stop(ace, grace)
+
+
+async def _take() -> Ace | None:
+    """켜 둔 ACE 가 살아 있으면 넘겨받습니다."""
+    ace, watch = _warm.ace, _warm.watch
+    _warm.ace = _warm.watch = None
+    if watch is not None:
+        watch.cancel()
+        await asyncio.gather(watch, return_exceptions=True)
+    await _settle()
+    if ace is None:
+        return None
+    if await asyncio.to_thread(ace.alive):
+        return ace
+    await _stop(ace, YIELD_GRACE_SECONDS)
+    return None
+
+
+def _keep(ace: Ace) -> None:
+    _warm.ace = ace
+    _warm.watch = asyncio.create_task(_linger(ace))
+
+
+async def shutdown() -> None:
+    """서버가 꺼질 때 켜 둔 ACE 도 끕니다."""
+    ace = await _take()
+    if ace is not None:
+        await _stop(ace, YIELD_GRACE_SECONDS)
+
+
 async def run_ace(song: Song, duration: float | None, log_path: Path,
                   on_stage: Callable[[str], None], on_progress: Callable[[float], None]) -> Rendered:
-    """그래픽 카드를 비우고 ACE 로 곡을 만든 뒤 ACE 를 끕니다. 취소되거나 실패해도 ACE 는 꼭 끕니다.
-    도중에 ComfyUI 에 일이 들어오면 ACE 를 바로 끄고, ComfyUI 가 끝난 뒤 처음부터 다시 만듭니다."""
+    """켜 둔 ACE 가 있으면 그대로, 없으면 그래픽 카드를 비우고 띄워서 곡을 만듭니다.
+    도중에 ComfyUI 에 일이 들어오면 ACE 를 바로 끄고 카드를 통째로 내줍니다. ComfyUI 가
+    COMFY_QUIET_SECONDS 동안 조용해지면 처음부터 다시 만듭니다. 취소되거나 실패하면 ACE 를 끕니다."""
+    quiet = 0.0
     for attempt in range(MAX_YIELDS + 1):
-        on_stage("make.yielded" if attempt else "make.waiting_gpu")
         on_progress(0.0)
-        await asyncio.to_thread(free_gpu)
-        ace = Ace(log_path)
-        grace = 60.0
+        ace = await _take()
+        keep, grace = False, 60.0
         try:
-            on_stage("make.loading")
-            await asyncio.to_thread(ace.start)
+            if ace is None:
+                on_stage("make.yielded" if attempt else "make.waiting_gpu")
+                await asyncio.to_thread(free_gpu, quiet=quiet)
+                ace = Ace(log_path)
+                on_stage("make.loading")
+                await asyncio.to_thread(ace.start)
             on_stage("make.rendering")
-            return await asyncio.to_thread(ace.render, song, duration, on_progress)
+            rendered = await asyncio.to_thread(ace.render, song, duration, on_progress)
+            keep = LINGER_SECONDS > 0
+            return rendered
         except Yielded:
-            grace = YIELD_GRACE_SECONDS
+            grace, quiet = YIELD_GRACE_SECONDS, COMFY_QUIET_SECONDS
         finally:
-            await asyncio.shield(asyncio.to_thread(ace.stop, grace))
+            if ace is not None:
+                if keep:
+                    _keep(ace)
+                else:
+                    await asyncio.shield(_stop(ace, grace))
     raise MakeError("make.gpu_busy")

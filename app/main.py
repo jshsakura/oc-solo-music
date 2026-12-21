@@ -244,6 +244,7 @@ async def lifespan(_: FastAPI):
     for task in list(making.values()):  # 곡 만들기를 멈추면 띄워 둔 ACE 도 함께 꺼집니다
         task.cancel()
     await asyncio.gather(*making.values(), return_exceptions=True)
+    await maker.shutdown()  # 곡 사이에 켜 둔 ACE 도 끕니다
     for task in tasks:
         task.cancel()
 

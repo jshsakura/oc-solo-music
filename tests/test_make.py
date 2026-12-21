@@ -9,6 +9,35 @@ import pytest
 from app import maker
 
 
+@pytest.fixture(autouse=True)
+def cold_ace(monkeypatch):
+    """테스트마다 켜 둔 ACE 없이 시작하고, 따로 정하지 않으면 곡마다 ACE 를 끕니다."""
+    monkeypatch.setattr(maker, "_warm", maker._Warm())
+    monkeypatch.setattr(maker, "LINGER_SECONDS", 0)
+
+
+class CountingAce:
+    """띄운 횟수와 끈 횟수만 세는 가짜 ACE 입니다."""
+    started = stopped = 0
+
+    def __init__(self, log_path):
+        self.up = False
+
+    def start(self):
+        CountingAce.started += 1
+        self.up = True
+
+    def alive(self):
+        return self.up
+
+    def render(self, song, duration, on_progress):
+        return maker.Rendered(b"MP3", None, 30.0)
+
+    def stop(self, grace=60):
+        CountingAce.stopped += 1
+        self.up = False
+
+
 def sine_mp3(tmp_path) -> bytes:
     out = tmp_path / "_tone" / "tone.mp3"  # tmp_path 는 보관함 폴더이기도 해서 곡으로 잡히지 않게 따로 둡니다
     out.parent.mkdir(exist_ok=True)
@@ -165,7 +194,7 @@ def test_a_song_that_gave_way_starts_over_after_comfyui_is_done(monkeypatch, tmp
             stops.append(grace)
 
     monkeypatch.setattr(maker, "Ace", FakeAce)
-    monkeypatch.setattr(maker, "free_gpu", lambda: None)
+    monkeypatch.setattr(maker, "free_gpu", lambda quiet=0: None)
     stages = []
 
     rendered = asyncio.run(maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
@@ -189,7 +218,7 @@ def test_a_song_that_keeps_giving_way_gives_up(monkeypatch, tmp_path):
             pass
 
     monkeypatch.setattr(maker, "Ace", AlwaysYields)
-    monkeypatch.setattr(maker, "free_gpu", lambda: None)
+    monkeypatch.setattr(maker, "free_gpu", lambda quiet=0: None)
 
     with pytest.raises(maker.MakeError) as failure:
         asyncio.run(maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
@@ -292,3 +321,61 @@ def test_cancelling_a_song_being_made_stops_ace(make_client, monkeypatch):
 def test_make_request_out_of_bounds_is_refused(make_client, body):
     with make_client() as c:
         assert c.post("/api/make", json=body).status_code == 400
+
+
+def test_queued_songs_reuse_the_running_ace_and_it_stops_when_idle(monkeypatch, tmp_path):
+    monkeypatch.setattr(maker, "Ace", CountingAce)
+    monkeypatch.setattr(CountingAce, "started", 0)
+    monkeypatch.setattr(CountingAce, "stopped", 0)
+    monkeypatch.setattr(maker, "free_gpu", lambda quiet=0: None)
+    monkeypatch.setattr(maker, "LINGER_SECONDS", 0.05)
+    monkeypatch.setattr(maker, "POLL_SECONDS", 0.01)
+    monkeypatch.setattr(maker, "COMFY_URL", "")
+    song = maker.Song("T", "Rock", "", "en")
+
+    async def two_songs_then_idle():
+        for _ in range(2):
+            await maker.run_ace(song, None, tmp_path / "ace.log", lambda _: None, lambda _: None)
+        warm_between = CountingAce.stopped
+        await asyncio.sleep(0.2)
+        return warm_between
+
+    stopped_between = asyncio.run(two_songs_then_idle())
+
+    assert (CountingAce.started, stopped_between, CountingAce.stopped) == (1, 0, 1)
+
+
+def test_an_idle_ace_gives_the_card_to_comfyui_at_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(maker, "Ace", CountingAce)
+    monkeypatch.setattr(CountingAce, "stopped", 0)
+    monkeypatch.setattr(maker, "free_gpu", lambda quiet=0: None)
+    monkeypatch.setattr(maker, "LINGER_SECONDS", 60)
+    monkeypatch.setattr(maker, "POLL_SECONDS", 0.01)
+    monkeypatch.setattr(maker, "COMFY_URL", "http://comfy")
+    monkeypatch.setattr(maker, "_http", lambda url, body=None, timeout=30: {"queue_pending": [["cat photo"]]})
+
+    async def one_song_then_a_photo():
+        await maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
+                            lambda _: None, lambda _: None)
+        await asyncio.sleep(0.2)
+
+    asyncio.run(one_song_then_a_photo())
+
+    assert CountingAce.stopped == 1
+    assert maker._warm.ace is None
+
+
+def test_after_giving_way_the_card_is_taken_back_only_once_comfyui_stays_quiet(monkeypatch):
+    busy = iter([True, False, True, False, False, False])
+    now = [0.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr(maker, "COMFY_URL", "")
+    monkeypatch.setattr(maker, "comfy_busy", lambda: next(busy))
+    monkeypatch.setattr(maker, "free_mib", lambda: 11000)
+
+    maker.free_gpu(clock=lambda: now[0], sleep=sleep, quiet=10)
+
+    assert now[0] == 25.0  # 두 번째 사진이 끝난 15초부터 10초를 더 조용히 기다렸습니다
