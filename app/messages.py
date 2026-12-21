@@ -122,6 +122,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Writing the lyrics and the sound",
         "ja": "歌詞と曲の説明を書いています",
     },
+    "make.yielded": {
+        "ko": "다른 그래픽 작업에 자리를 비켜 주었습니다. 끝나면 처음부터 다시 만듭니다",
+        "en": "Gave the graphics card to another job. The song starts over when it is done",
+        "ja": "ほかのグラフィック作業に譲りました。終わったら最初から作り直します",
+    },
     "make.waiting_gpu": {
         "ko": "그래픽 카드가 비기를 기다리는 중입니다",
         "en": "Waiting for the graphics card",

@@ -27,8 +27,10 @@ ENV SOLO_VERSION=$VERSION \
 
 # 수노 플레이어는 MSE 로 소리를 풀어 재생하므로 헤드리스 크롬 안에서 실제로 재생시켜 녹음한다.
 # 크롬은 .deb 로 깐다(playwright 번들 chromium 은 코덱이 빠져 있어 쓰지 않는다).
+# gcc 는 곡 만들기의 ACE(vLLM)가 처음 돌 때 Triton 커널을 컴파일하는 데 씁니다. 없으면 언어 모델이 뜨지 않습니다.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ffmpeg tzdata curl ca-certificates fonts-noto-cjk \
+      gcc libc6-dev \
     && curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb \
     && apt-get install -y --no-install-recommends /tmp/chrome.deb \
     && rm -rf /tmp/chrome.deb /var/lib/apt/lists/*

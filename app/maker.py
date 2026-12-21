@@ -52,6 +52,8 @@ GPU_WAIT_SECONDS = 30 * 60
 LOAD_SECONDS = 20 * 60
 RENDER_SECONDS = 40 * 60
 POLL_SECONDS = 2.0
+MAX_YIELDS = 6               # ComfyUI 에 자리를 내준 뒤 다시 시도하는 횟수
+YIELD_GRACE_SECONDS = 10     # 자리를 내줄 때는 ACE 가 스스로 꺼지기를 오래 기다리지 않습니다
 DONE = ("complete", "stopped", "failed", "paused")
 
 
@@ -186,6 +188,20 @@ def comfy_busy() -> bool:
     return bool(queue.get("queue_running") or queue.get("queue_pending"))
 
 
+class Yielded(Exception):
+    """ComfyUI 에 일이 들어와 ACE 가 그래픽 카드를 내주었습니다. ComfyUI 가 끝나면 곡을 처음부터 다시 만듭니다."""
+
+
+def make_way() -> None:
+    """ACE 가 도는 동안 ComfyUI 에 일이 들어오면 그쪽이 먼저입니다. 둘은 한 카드에 같이 들어가지 않습니다."""
+    try:
+        busy = comfy_busy()
+    except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError):
+        return
+    if busy:
+        raise Yielded
+
+
 def free_gpu(clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
     """ComfyUI 가 하던 일을 마칠 때까지 기다리고, 모델을 내리게 한 뒤, ACE 가 들어갈 자리가 생기는지 봅니다.
     ComfyUI 컨테이너는 그대로 둡니다. 내린 모델은 ComfyUI 가 다음 작업 때 스스로 다시 올립니다."""
@@ -255,6 +271,7 @@ class Ace:
                 return
             if readiness == "failed":
                 raise MakeError("make.ace_failed", reason=self.log_tail())
+            make_way()
             time.sleep(POLL_SECONDS)
         raise MakeError("make.ace_failed", reason="the models did not load in time")
 
@@ -284,6 +301,7 @@ class Ace:
             if planned:
                 on_progress(min(heard / planned, 1.0))
             if status not in DONE:
+                make_way()
                 time.sleep(POLL_SECONDS)
         if status != "complete":
             raise MakeError("make.ace_failed", reason=status)
@@ -296,14 +314,14 @@ class Ace:
             cover = None
         return Rendered(mp3, cover, heard or planned)
 
-    def stop(self) -> None:
-        """ACE 에 끄라고 하고, 1분 안에 안 꺼지면 일꾼까지 강제로 끕니다."""
+    def stop(self, grace: float = 60) -> None:
+        """ACE 에 끄라고 하고, grace 초 안에 안 꺼지면 일꾼까지 강제로 끕니다."""
         process = self.process
         if process is None or process.poll() is not None:
             return
         try:
             _http(f"{self.base}/api/shutdown", {}, timeout=10)
-            process.wait(timeout=60)
+            process.wait(timeout=grace)
         except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, subprocess.TimeoutExpired):
             pass
         if process.poll() is None:
@@ -323,14 +341,21 @@ class Ace:
 
 async def run_ace(song: Song, duration: float | None, log_path: Path,
                   on_stage: Callable[[str], None], on_progress: Callable[[float], None]) -> Rendered:
-    """그래픽 카드를 비우고 ACE 로 곡을 만든 뒤 ACE 를 끕니다. 취소되거나 실패해도 ACE 는 꼭 끕니다."""
-    on_stage("make.waiting_gpu")
-    await asyncio.to_thread(free_gpu)
-    ace = Ace(log_path)
-    try:
-        on_stage("make.loading")
-        await asyncio.to_thread(ace.start)
-        on_stage("make.rendering")
-        return await asyncio.to_thread(ace.render, song, duration, on_progress)
-    finally:
-        await asyncio.shield(asyncio.to_thread(ace.stop))
+    """그래픽 카드를 비우고 ACE 로 곡을 만든 뒤 ACE 를 끕니다. 취소되거나 실패해도 ACE 는 꼭 끕니다.
+    도중에 ComfyUI 에 일이 들어오면 ACE 를 바로 끄고, ComfyUI 가 끝난 뒤 처음부터 다시 만듭니다."""
+    for attempt in range(MAX_YIELDS + 1):
+        on_stage("make.yielded" if attempt else "make.waiting_gpu")
+        on_progress(0.0)
+        await asyncio.to_thread(free_gpu)
+        ace = Ace(log_path)
+        grace = 60.0
+        try:
+            on_stage("make.loading")
+            await asyncio.to_thread(ace.start)
+            on_stage("make.rendering")
+            return await asyncio.to_thread(ace.render, song, duration, on_progress)
+        except Yielded:
+            grace = YIELD_GRACE_SECONDS
+        finally:
+            await asyncio.shield(asyncio.to_thread(ace.stop, grace))
+    raise MakeError("make.gpu_busy")

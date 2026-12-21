@@ -128,6 +128,75 @@ def test_render_reports_progress_by_audio_heard_and_fetches_the_mp3(monkeypatch,
     assert (rendered.mp3, rendered.cover, rendered.duration) == (b"MP3", b"PNG", 10.0)
 
 
+def test_render_gives_way_when_comfyui_gets_a_job(monkeypatch, tmp_path):
+    def fake_http(url, body=None, timeout=30):
+        if url.endswith("/queue"):
+            return {"queue_running": [], "queue_pending": [["cat photo"]]}
+        if url.endswith("/api/sessions"):
+            return {"id": "s1"}
+        return {"status": "running", "events": []}
+
+    monkeypatch.setattr(maker, "COMFY_URL", "http://comfy")
+    monkeypatch.setattr(maker, "_http", fake_http)
+    monkeypatch.setattr(maker, "POLL_SECONDS", 0)
+
+    with pytest.raises(maker.Yielded):
+        maker.Ace(tmp_path / "ace.log").render(maker.Song("T", "Rock", "", "en"), None, lambda _: None)
+
+
+def test_a_song_that_gave_way_starts_over_after_comfyui_is_done(monkeypatch, tmp_path):
+    renders = iter([maker.Yielded(), maker.Rendered(b"MP3", None, 30.0)])
+    stops = []
+
+    class FakeAce:
+        def __init__(self, log_path):
+            pass
+
+        def start(self):
+            pass
+
+        def render(self, song, duration, on_progress):
+            outcome = next(renders)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        def stop(self, grace=60):
+            stops.append(grace)
+
+    monkeypatch.setattr(maker, "Ace", FakeAce)
+    monkeypatch.setattr(maker, "free_gpu", lambda: None)
+    stages = []
+
+    rendered = asyncio.run(maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
+                                         stages.append, lambda _: None))
+
+    assert rendered.mp3 == b"MP3"
+    assert stages == ["make.waiting_gpu", "make.loading", "make.rendering",
+                      "make.yielded", "make.loading", "make.rendering"]
+    assert stops == [maker.YIELD_GRACE_SECONDS, 60.0]
+
+
+def test_a_song_that_keeps_giving_way_gives_up(monkeypatch, tmp_path):
+    class AlwaysYields:
+        def __init__(self, log_path):
+            pass
+
+        def start(self):
+            raise maker.Yielded
+
+        def stop(self, grace=60):
+            pass
+
+    monkeypatch.setattr(maker, "Ace", AlwaysYields)
+    monkeypatch.setattr(maker, "free_gpu", lambda: None)
+
+    with pytest.raises(maker.MakeError) as failure:
+        asyncio.run(maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
+                                  lambda _: None, lambda _: None))
+    assert failure.value.code == "make.gpu_busy"
+
+
 def test_make_endpoint_is_closed_until_ace_and_glm_are_configured(client):
     response = client.post("/api/make", json={"idea": "a quiet piano song"})
 
