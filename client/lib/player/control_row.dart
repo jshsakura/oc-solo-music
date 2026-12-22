@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../player_controller.dart';
 import '../theme.dart';
 import '../l10n.dart';
+import '../widgets/download.dart';
 import '../widgets/motion.dart';
 
 /// 재생 화면 아래의 알약 막대입니다. 섞기, 반복, 좋아요, 파일 받기, 잠들기 타이머가 들어 있습니다.
@@ -26,10 +26,12 @@ class _ControlRowState extends State<ControlRow> {
   Future<void> _download() async {
     final track = _c.current;
     if (track == null) return;
-    final ok = await launchUrl(
-      _c.api.downloadUri(track.id),
-      webOnlyWindowName: '_self',
-    );
+    bool ok;
+    try {
+      ok = await downloadTrack(_c.api, track.id);
+    } on Exception {
+      ok = false;
+    }
     if (!mounted) return;
     if (ok) setState(() => _saved.add(track.id));
     widget.onHint(

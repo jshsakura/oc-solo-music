@@ -13,6 +13,7 @@ import shutil
 import signal
 import sqlite3
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
@@ -23,7 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, library, maker, messages, prompts, suno_record, tags, themes, upload
+from . import auth, library, maker, messages, prompts, shares, suno_record, tags, themes, upload
 from .messages import msg
 from .serving import ranged_file
 
@@ -56,19 +57,20 @@ running: dict[str, asyncio.subprocess.Process] = {}  # 진행 중인 작업 id �
 making: dict[str, asyncio.Task] = {}  # 만드는 중인 작업 id → 곡 만들기 작업
 
 
-def track_json(row: sqlite3.Row) -> dict:
+def track_json(row: sqlite3.Row, shared: frozenset[str] | set[str] = frozenset()) -> dict:
     return {
         "id": row["id"], "title": row["title"], "artist": row["artist"], "tags": row["tags"],
         "duration": row["duration"], "cover": (LIB / f"{row['id']}.jpg").exists(),
         "liked": bool(row["liked"]), "added": row["added"], "source": row["source"],
-        "lyrics": bool(row["lyrics"]),
+        "lyrics": bool(row["lyrics"]), "shared": row["id"] in shared,
     }
 
 
 def list_tracks() -> list[dict]:
     library.sync(LIB)
+    shared = shares.shared_ids(LIB)
     with library.connect(LIB) as db:
-        return [track_json(r) for r in db.execute("SELECT * FROM tracks WHERE archived=0 ORDER BY added DESC, id")]
+        return [track_json(r, shared) for r in db.execute("SELECT * FROM tracks WHERE archived=0 ORDER BY added DESC, id")]
 
 
 def list_archived() -> list[dict]:
@@ -306,6 +308,29 @@ def api_tracks(request: Request) -> Response:
 def api_audio(track_id: str, request: Request):
     audio = find_track_file(track_id)
     return ranged_file(audio, request, "audio/mp4" if audio.suffix == ".m4a" else "audio/mpeg")
+
+
+TICKET_TTL = 120  # 받기 표가 살아 있는 시간(초)
+tickets: dict[str, tuple[str, float]] = {}  # 받기 표 → (곡 id, 만료). 서버가 다시 켜지면 사라져도 됩니다
+
+
+@app.post("/api/download/{track_id}/ticket")
+def api_download_ticket(track_id: str) -> dict:
+    """앱이 브라우저에 넘길 받기 표입니다. 곡 하나에만, 잠깐만 통합니다.
+    폰의 다운로드 관리자가 같은 주소를 두 번 부를 수 있어 한 번 쓰고 버리지 않습니다."""
+    find_track_file(track_id)
+    now = time.monotonic()
+    for old in [t for t, (_, expires) in list(tickets.items()) if expires < now]:
+        tickets.pop(old, None)
+    ticket = secrets.token_urlsafe(24)
+    tickets[ticket] = (track_id, now + TICKET_TTL)
+    return {"ticket": ticket}
+
+
+def has_ticket(request: Request) -> bool:
+    track_id, expires = tickets.get(request.query_params.get("ticket", ""), ("", 0.0))
+    return (request.method in ("GET", "HEAD") and expires > time.monotonic()
+            and request.url.path == f"/api/download/{track_id}")
 
 
 _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
@@ -579,7 +604,68 @@ def api_restore(track_id: str) -> dict:
     return {"restored": track_id}
 
 
-# 인증 없이 열어 두는 길입니다. 짝짓기 코드 교환은 코드 자체가 열쇠입니다.
+@app.post("/api/share/{track_id}")
+def api_share(track_id: str, request: Request) -> dict:
+    """로그인 없이 이 곡 하나를 들을 수 있는 링크를 만듭니다."""
+    find_track_file(track_id)
+    return {"url": f"{public_origin(request)}/s/{shares.share(LIB, track_id)}"}
+
+
+@app.delete("/api/share/{track_id}")
+def api_unshare(track_id: str) -> dict:
+    shares.stop(LIB, track_id)
+    return {"stopped": track_id}
+
+
+def shared_file(token: str) -> Path:
+    """공유가 꺼졌거나 보관함에서 뺀 곡은 모두 똑같이 없는 것으로 답합니다."""
+    track_id = shares.track_of(LIB, token)
+    return find_track_file(track_id or "")
+
+
+SHARE_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "
+                               "script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow", "X-Content-Type-Options": "nosniff",
+}
+
+
+@app.get("/s/{token}", include_in_schema=False)
+def share_page(token: str, request: Request) -> Response:
+    audio = shared_file(token)
+    found = tags.read(audio)
+    page = shares.render(
+        lang=language(request), title=found.get(tags.TITLE) or "Solo", artist=found.get(tags.ARTIST, ""),
+        seconds=tags.number(found.get(tags.DURATION)), base=f"/s/{token}", origin=public_origin(request),
+        cover=audio.with_suffix(".jpg").exists())
+    return Response(page, media_type="text/html; charset=utf-8", headers=SHARE_HEADERS)
+
+
+@app.api_route("/s/{token}/audio", methods=["GET", "HEAD"], include_in_schema=False)
+def share_audio(token: str, request: Request) -> Response:
+    audio = shared_file(token)
+    return ranged_file(audio, request, "audio/mp4" if audio.suffix == ".m4a" else "audio/mpeg")
+
+
+@app.get("/s/{token}/cover", include_in_schema=False)
+def share_cover(token: str) -> Response:
+    cover = shared_file(token).with_suffix(".jpg")
+    if not cover.exists():
+        raise SoloError(404, "track.not_found")
+    return FileResponse(cover)
+
+
+@app.get("/s/{token}/preview", include_in_schema=False)
+def share_preview(token: str) -> Response:
+    """표지가 없는 곡의 링크 미리보기 그림입니다. 앱의 기본 그림은 로그인 뒤에 있어 여기서 내줍니다."""
+    shared_file(token)
+    image = WEB / "og-image.png"
+    if not image.exists():
+        raise SoloError(404, "track.not_found")
+    return FileResponse(image)
+
+
+# 인증 없이 열어 두는 길입니다. /s/ 아래는 공유 링크의 열쇠를 따로 확인합니다. 짝짓기 코드 교환은 코드 자체가 열쇠입니다.
 OPEN_PATHS = {"/healthz", "/api/pair/claim"}
 
 
@@ -588,7 +674,7 @@ async def require_login(request: Request, call_next):
     """/api 는 늘 확인합니다. 화면 파일은 Access 를 쓸 때 Access 가 지키고, 비밀번호만 쓸 때는 여기서 지킵니다."""
     path = request.url.path
     guarded = path.startswith("/api/") or (PASSWORD and ACCESS is None)
-    if path in OPEN_PATHS or not guarded:
+    if path in OPEN_PATHS or not guarded or path.startswith("/s/") or has_ticket(request):
         return await call_next(request)
     who = auth.identify(
         lib=LIB,

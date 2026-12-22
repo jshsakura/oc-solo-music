@@ -305,6 +305,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
+                            if (t.shared) ...[
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.link_rounded,
+                                key: Key('song-shared-${t.id}'),
+                                size: 16,
+                                color: Palette.secondary,
+                                semanticLabel: S.of(context).menuShare,
+                              ),
+                            ],
                           ],
                         ),
                       ],
@@ -326,6 +336,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ),
                     ),
                   ),
+                  if (widget.onMenu != null)
+                    IconButton(
+                      key: Key('song-more-${t.id}'),
+                      tooltip: S.of(context).menuMore,
+                      onPressed: () => widget.onMenu!(t, null),
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        size: 22,
+                        color: Palette.secondary,
+                      ),
+                    ),
                 ],
               ),
             ),

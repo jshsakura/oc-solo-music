@@ -84,6 +84,14 @@ abstract class S {
   String get saved;
   String get download;
   String get menuPlay;
+  String get menuMore;
+  String get menuShare;
+  String get shareNote;
+  String get shareOnNote;
+  String get shareOn;
+  String get shareCopy;
+  String get shareOff;
+  String get shareFailed;
   String get menuUnlike;
   String get menuRemove;
   String get removedFromList;
@@ -342,6 +350,23 @@ class _Ko extends S {
   String get download => '파일 받기';
   @override
   String get menuPlay => '재생';
+  @override
+  String get menuMore => '더 보기';
+  @override
+  String get menuShare => '공유';
+  @override
+  String get shareNote =>
+      '링크를 아는 사람은 로그인 없이 이 곡을 들을 수 있습니다. 다른 곡과 보관함은 보이지 않습니다';
+  @override
+  String get shareOnNote => '공유 중입니다. 링크를 아는 사람은 누구나 이 곡을 들을 수 있습니다';
+  @override
+  String get shareOn => '공유 링크 만들기';
+  @override
+  String get shareCopy => '링크 복사';
+  @override
+  String get shareOff => '공유 끄기';
+  @override
+  String get shareFailed => '공유를 바꾸지 못했습니다';
   @override
   String get menuUnlike => '좋아요 취소';
   @override
@@ -647,6 +672,8 @@ class _Ko extends S {
     ApiFail.info => '곡 정보를 불러오지 못했습니다',
     ApiFail.make => '곡 만들기를 넣지 못했습니다',
     ApiFail.snippet => '문구를 저장하거나 지우지 못했습니다',
+    ApiFail.download => downloadFailed,
+    ApiFail.share => shareFailed,
   };
 }
 
@@ -757,6 +784,24 @@ class _En extends S {
   String get download => 'Download';
   @override
   String get menuPlay => 'Play';
+  @override
+  String get menuMore => 'More';
+  @override
+  String get menuShare => 'Share';
+  @override
+  String get shareNote =>
+      'Anyone with the link can play this song without signing in. Your other songs stay private';
+  @override
+  String get shareOnNote =>
+      'Sharing is on. Anyone with the link can play this song';
+  @override
+  String get shareOn => 'Create link';
+  @override
+  String get shareCopy => 'Copy link';
+  @override
+  String get shareOff => 'Stop sharing';
+  @override
+  String get shareFailed => 'Could not change sharing';
   @override
   String get menuUnlike => 'Unlike';
   @override
@@ -1074,6 +1119,8 @@ class _En extends S {
     ApiFail.info => 'Could not load song info',
     ApiFail.make => 'Could not start making the song',
     ApiFail.snippet => "Couldn't update your phrases",
+    ApiFail.download => downloadFailed,
+    ApiFail.share => shareFailed,
   };
 }
 
@@ -1179,6 +1226,22 @@ class _Ja extends S {
   String get download => 'ファイルを保存';
   @override
   String get menuPlay => '再生';
+  @override
+  String get menuMore => 'その他';
+  @override
+  String get menuShare => '共有';
+  @override
+  String get shareNote => 'リンクを知っている人は、ログインせずにこの曲を聴けます。ほかの曲は見えません';
+  @override
+  String get shareOnNote => '共有中です。リンクを知っている人は誰でもこの曲を聴けます';
+  @override
+  String get shareOn => '共有リンクを作る';
+  @override
+  String get shareCopy => 'リンクをコピー';
+  @override
+  String get shareOff => '共有をやめる';
+  @override
+  String get shareFailed => '共有を変更できませんでした';
   @override
   String get menuUnlike => 'いいね解除';
   @override
@@ -1483,5 +1546,7 @@ class _Ja extends S {
     ApiFail.info => '曲の情報を読み込めませんでした',
     ApiFail.make => '曲づくりを始められませんでした',
     ApiFail.snippet => 'フレーズを更新できませんでした',
+    ApiFail.download => downloadFailed,
+    ApiFail.share => shareFailed,
   };
 }

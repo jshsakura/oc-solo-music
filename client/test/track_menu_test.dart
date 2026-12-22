@@ -116,7 +116,7 @@ void main() {
     expect(find.text('Remove from list'), findsNothing);
   });
 
-  testWidgets('a long press opens the sheet with the five actions', (t) async {
+  testWidgets('a long press opens the sheet with every action', (t) async {
     await open(t);
     await t.longPress(find.text('Song a'));
     await t.pumpAndSettle();
@@ -125,11 +125,21 @@ void main() {
       'Play',
       'Song info',
       'Like',
+      'Share',
       'Download',
       'Remove from list',
     ]) {
       expect(find.text(label), findsOneWidget);
     }
+  });
+
+  testWidgets('the more button opens the same menu without playing', (t) async {
+    await open(t);
+    await t.tap(find.byKey(const Key('song-more-a')));
+    await t.pumpAndSettle();
+    expect(played, isEmpty);
+    expect(find.text('Download'), findsOneWidget);
+    expect(find.text('Song info'), findsOneWidget);
   });
 
   testWidgets('a liked song offers to unlike', (t) async {
@@ -181,7 +191,7 @@ void main() {
     await t.pumpAndSettle();
 
     expect(played, isEmpty);
-    expect(find.byType(PopupMenuItem<TrackAction>), findsNWidgets(5));
+    expect(find.byType(PopupMenuItem<TrackAction>), findsNWidgets(6));
     expect(find.text('Remove from list'), findsOneWidget);
   });
 }

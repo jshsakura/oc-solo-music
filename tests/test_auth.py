@@ -6,7 +6,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app import auth
-from tests.conftest import make_client
+from tests.conftest import add_song, make_client
 
 TEAM = "team.example.com"
 AUD = "a" * 64
@@ -114,3 +114,20 @@ def test_with_access_the_page_itself_is_left_to_access(lib, monkeypatch, access)
         monkeypatch.setattr(main, "ACCESS", verifier)
         assert c.get("/").status_code == 200
         assert c.get("/api/app").status_code == 401
+
+
+def test_a_download_ticket_opens_only_that_song_and_only_for_a_while(lib, monkeypatch):
+    add_song(lib, "one")
+    add_song(lib, "two")
+    with make_client(lib, monkeypatch, password="pw") as c:
+        import app.main as main
+        assert c.post("/api/download/one/ticket").status_code == 401
+        ticket = c.post("/api/download/one/ticket", headers=basic("pw")).json()["ticket"]
+        assert c.get(f"/api/download/one?ticket={ticket}").status_code == 200
+        assert c.get(f"/api/download/two?ticket={ticket}").status_code == 401
+        assert c.get(f"/api/tracks?ticket={ticket}").status_code == 401
+        assert c.delete(f"/api/tracks/one?ticket={ticket}").status_code == 401
+        assert c.get("/api/download/one?ticket=").status_code == 401
+        track, _ = main.tickets[ticket]
+        main.tickets[ticket] = (track, 0.0)
+        assert c.get(f"/api/download/one?ticket={ticket}").status_code == 401

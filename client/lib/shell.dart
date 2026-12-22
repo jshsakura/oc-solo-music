@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'add/add_screen.dart';
 import 'add/jobs_watch.dart';
@@ -12,6 +11,8 @@ import 'library_screen.dart';
 import 'player/player_screen.dart';
 import 'player_controller.dart';
 import 'theme.dart';
+import 'widgets/download.dart';
+import 'widgets/share_sheet.dart';
 import 'widgets/tab_swap.dart';
 import 'widgets/motion.dart';
 import 'widgets/motion_math.dart';
@@ -155,11 +156,11 @@ class _ShellState extends State<Shell> {
               ],
             );
           }
+        case TrackAction.share:
+          await showShareSheet(context, track: t, api: widget.api);
+          await _load();
         case TrackAction.download:
-          await launchUrl(
-            widget.api.downloadUri(t.id),
-            webOnlyWindowName: '_self',
-          );
+          await downloadTrack(widget.api, t.id);
         case TrackAction.remove:
           await widget.api.remove(t.id);
           if (!mounted) return;
