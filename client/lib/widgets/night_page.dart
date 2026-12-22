@@ -9,20 +9,10 @@ import 'motion.dart';
 import 'reveal.dart';
 
 /// 화면을 통째로 쓰는 페이지로 넘어갑니다. 누른 자리에서 퍼지며 열리고, 닫으면 그 자리로 오므라듭니다.
-Future<T?> openPage<T>(BuildContext context, Widget page) {
-  final shape = revealBag.next();
-  final from = Touch.last;
-  return Navigator.of(context).push<T>(
-    PageRouteBuilder<T>(
-      transitionDuration: revealTime,
-      reverseTransitionDuration: revealBackTime,
-      pageBuilder: (_, _, _) => page,
-      transitionsBuilder: (context, open, _, child) => reducedMotion(context)
-          ? child
-          : Reveal(animation: open, shape: shape, from: from, child: child),
-    ),
-  );
-}
+Future<T?> openPage<T>(BuildContext context, Widget page) => RevealRoute<T>(
+  page: page,
+  stage: context.findRootAncestorStateOfType<RevealStageState>(),
+).open(Navigator.of(context));
 
 /// 사진이 화면 끝까지 차고, 그 아래로 내용이 이어지는 페이지입니다.
 /// 넓은 화면에서는 사진이 왼쪽에 서고 내용만 오른쪽에서 움직입니다.

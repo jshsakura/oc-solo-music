@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:solo/widgets/night_page.dart';
 import 'package:solo/widgets/reveal.dart';
 import 'package:solo/widgets/reveal_math.dart';
-import 'package:solo/widgets/tab_swap.dart';
 
 void main() {
   const size = Size(390, 844);
@@ -50,35 +49,67 @@ void main() {
     expect(drawn.toSet(), hasLength(RevealShape.values.length));
   });
 
-  testWidgets('leaving a tab halfway shows it whole underneath', (t) async {
-    var settled = 0;
-    Widget at(int on) => MaterialApp(
-      home: Stack(
-        children: [
-          for (var i = 0; i < 2; i++)
-            TabSwap(
-              active: on == i,
-              onSettled: on == i ? () => settled++ : null,
-              child: Text('tab $i'),
-            ),
-        ],
-      ),
-    );
-    await t.pumpWidget(at(0));
-    await t.pumpWidget(at(1));
-    await t.pump(const Duration(milliseconds: 100));
-    expect(settled, 0);
-    await t.pumpWidget(at(0));
-    await t.pump();
-    final reveals = t.widgetList<Reveal>(find.byType(Reveal)).toList();
-    expect(reveals[1].animation.value, 1);
-    await t.pumpAndSettle();
-    expect(settled, 1);
-  });
+  /// 전환은 사진을 찍느라 프레임 몇 장 뒤에 시작합니다.
+  Future<void> halfway(WidgetTester t) async {
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 40));
+    }
+  }
 
-  testWidgets('a page opens over the last one and closes again', (t) async {
+  RevealStageState stage(WidgetTester t) =>
+      t.state<RevealStageState>(find.byType(RevealStage).first);
+
+  testWidgets('a change shows at once underneath and the stage clears after', (
+    t,
+  ) async {
+    var built = 0;
+    late StateSetter set;
+    var on = 0;
     await t.pumpWidget(
       MaterialApp(
+        home: RevealStage(
+          child: StatefulBuilder(
+            builder: (_, s) {
+              set = s;
+              return _Counted(onInit: () => built++, child: Text('tab $on'));
+            },
+          ),
+        ),
+      ),
+    );
+    stage(t).change(() => set(() => on = 1));
+    expect(stage(t).playing, isTrue);
+    await halfway(t);
+    expect(find.text('tab 1'), findsOneWidget);
+    // 다 열리기 전에 또 바꿔도 끝까지 갑니다.
+    stage(t).change(() => set(() => on = 2));
+    await halfway(t);
+    expect(stage(t).playing, isTrue);
+    await t.pumpAndSettle();
+    expect(stage(t).playing, isFalse);
+    expect(find.text('tab 2'), findsOneWidget);
+    expect(built, 1, reason: 'the screen keeps its state');
+  });
+
+  testWidgets('with less motion the change is instant', (t) async {
+    var done = false;
+    await t.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(disableAnimations: true),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: RevealStage(child: Text('page')),
+        ),
+      ),
+    );
+    stage(t).change(() => done = true);
+    expect((done, stage(t).playing), (true, false));
+  });
+
+  testWidgets('a page opens and closes through the stage', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => RevealStage(child: child!),
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => openPage<void>(context, const Text('page')),
@@ -88,13 +119,34 @@ void main() {
       ),
     );
     await t.tap(find.text('go'));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 200));
-    expect(find.text('go'), findsOneWidget, reason: 'still underneath');
+    await halfway(t);
+    expect(stage(t).playing, isTrue);
     await t.pumpAndSettle();
-    expect(find.text('page'), findsOneWidget);
+    expect((stage(t).playing, find.text('page').evaluate().length), (false, 1));
     Navigator.of(t.element(find.text('page'))).pop();
+    await halfway(t);
+    expect(stage(t).playing, isTrue);
     await t.pumpAndSettle();
-    expect(find.text('page'), findsNothing);
+    expect((stage(t).playing, find.text('page').evaluate().length), (false, 0));
   });
+}
+
+class _Counted extends StatefulWidget {
+  const _Counted({required this.onInit, required this.child});
+  final VoidCallback onInit;
+  final Widget child;
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

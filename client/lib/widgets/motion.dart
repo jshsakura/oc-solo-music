@@ -81,6 +81,9 @@ class Appear extends StatefulWidget {
   final double rise;
   final Widget child;
 
+  /// 켜 두면 새로 생기는 것들이 떠오르지 않고 제자리에서 시작합니다. 화면 전환이 새 화면을 찍을 때 씁니다.
+  static bool still = false;
+
   @override
   State<Appear> createState() => _AppearState();
 }
@@ -103,7 +106,7 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
     if (_started) return;
     _started = true;
     final since = widget.since;
-    final delay = reducedMotion(context)
+    final delay = Appear.still || reducedMotion(context)
         ? null
         : staggerDelay(
             widget.index,

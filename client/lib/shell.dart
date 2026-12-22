@@ -14,7 +14,6 @@ import 'song/song_page.dart';
 import 'theme.dart';
 import 'widgets/download.dart';
 import 'widgets/reveal.dart';
-import 'widgets/tab_swap.dart';
 import 'widgets/motion.dart';
 import 'widgets/motion_math.dart';
 import 'widgets/night_page.dart';
@@ -47,22 +46,15 @@ class _ShellState extends State<Shell> {
   late final JobsWatch _jobs = JobsWatch(widget.api, onFinished: _load);
   AppTab _tab = AppTab.player;
 
-  /// 방금 떠난 탭입니다. 새 화면이 다 들어올 때까지만 아래에 그려 둡니다.
-  AppTab? _leaving;
-
-  void _settled() {
-    if (_leaving != null && mounted) setState(() => _leaving = null);
-  }
-
+  final _stage = GlobalKey<RevealStageState>();
   final _addOpened = ValueNotifier(0);
 
-  /// 앞 화면을 아래에 남겨 두고 [t] 로 넘어갑니다. 탭을 누르든 곡을 틀든 모두 여기로 옵니다.
+  /// [t] 로 넘어갑니다. 탭을 누르든 곡을 틀든 모두 여기로 옵니다.
   void _go(AppTab t) {
     if (t == _tab) return;
-    setState(() {
-      _leaving = _tab;
-      _tab = t;
-    });
+    void turn() => setState(() => _tab = t);
+    final stage = _stage.currentState;
+    stage == null ? turn() : stage.change(turn);
   }
 
   List<Track> _tracks = const [];
@@ -306,30 +298,26 @@ class _ShellState extends State<Shell> {
         if (!(pinned && t == AppTab.player)) t,
     ];
     final current = pinned && _tab == AppTab.player ? AppTab.library : _tab;
-    // 떠나는 화면은 새 화면이 다 덮을 때까지 아래에 그대로 둡니다. 예전에는 누르는 순간 사라져
-    // 빈 바탕이 먼저 보였다가 새 화면이 떠올라, 한 번 누른 게 두 번에 걸쳐 그려지는 것처럼 보였습니다.
     // 안 보이는 화면도 Offstage 가 상태를 쥐고 있습니다.
-    final shown = {current, ?_leaving};
-    final pages = Stack(
-      fit: StackFit.expand,
-      children: [
-        for (final t in [...AppTab.values.where((t) => t != current), current])
-          if (!(pinned && t == AppTab.player))
-            Offstage(
-              key: ValueKey(t),
-              offstage: !shown.contains(t),
-              child: TickerMode(
-                enabled: shown.contains(t),
-                child: TabSwap(
-                  active: t == current,
-                  onSettled: t == current ? _settled : null,
+    final pages = RevealStage(
+      key: _stage,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final t in AppTab.values)
+            if (!(pinned && t == AppTab.player))
+              Offstage(
+                key: ValueKey(t),
+                offstage: t != current,
+                child: TickerMode(
+                  enabled: t == current,
                   child: RepaintBoundary(
                     child: ColoredBox(color: Palette.ground, child: _screen(t)),
                   ),
                 ),
               ),
-            ),
-      ],
+        ],
+      ),
     );
     void pick(AppTab t) {
       if (t == current) return;
