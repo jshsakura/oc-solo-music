@@ -141,6 +141,21 @@ abstract class S {
   String get makeIdeaHintTheme;
   String makeSubmitCount(int n);
   String get makeQueued;
+  String get makeVocals;
+  String get makeVocalsAuto;
+  String get makeVocalsOwn;
+  String get makeRecent;
+  String get makeAgain;
+  String get makeSnippets;
+  String get snippetAdd;
+  String get snippetHint;
+  String get snippetSave;
+  String get snippetEdit;
+  String get snippetDone;
+  String get makeForget;
+  String get makeClose;
+  String get makeUntitled;
+  List<String> get snippetStarters;
   String makingPct(int p);
   // 올리기
   String get uploadTitle;
@@ -429,7 +444,7 @@ class _Ko extends S {
   @override
   String get makeLyricsHint => '가사 (비워 두면 대신 씁니다)';
   @override
-  String get makeInstrumental => '노래 없이 연주만';
+  String get makeInstrumental => '연주만';
   @override
   String get makeSubmit => '만들기';
   @override
@@ -442,6 +457,43 @@ class _Ko extends S {
   String makeSubmitCount(int n) => '$n곡 만들기';
   @override
   String get makeQueued => '만들기 대기열에 넣었습니다';
+  @override
+  String get makeVocals => '보컬';
+  @override
+  String get makeVocalsAuto => '가사 맡기기';
+  @override
+  String get makeVocalsOwn => '직접 쓰기';
+  @override
+  String get makeRecent => '최근 프롬프트';
+  @override
+  String get makeAgain => '이 설정으로 다시 만들기';
+  @override
+  String get makeSnippets => '스니펫';
+  @override
+  String get snippetAdd => '문구 추가';
+  @override
+  String get snippetHint => '예: 80년대 신스';
+  @override
+  String get snippetSave => '저장';
+  @override
+  String get snippetEdit => '스니펫 정리';
+  @override
+  String get snippetDone => '다 했습니다';
+  @override
+  String get makeForget => '지우기';
+  @override
+  String get makeClose => '닫기';
+  @override
+  String get makeUntitled => '어떤 곡을 만들까요?';
+  @override
+  List<String> get snippetStarters => const [
+    '여자 보컬',
+    '남자 보컬',
+    '잔잔한 피아노',
+    '어쿠스틱 기타',
+    '80년대 신스',
+    '신나는 박자',
+  ];
   @override
   String makingPct(int p) => '만드는 중 $p%';
   // 올리기
@@ -594,6 +646,7 @@ class _Ko extends S {
     ApiFail.devices => '기기 목록을 받지 못했습니다',
     ApiFail.info => '곡 정보를 불러오지 못했습니다',
     ApiFail.make => '곡 만들기를 넣지 못했습니다',
+    ApiFail.snippet => '문구를 저장하거나 지우지 못했습니다',
   };
 }
 
@@ -812,7 +865,7 @@ class _En extends S {
   @override
   String get makeLyricsHint => 'Lyrics (leave empty to have them written)';
   @override
-  String get makeInstrumental => 'Instrumental only';
+  String get makeInstrumental => 'No vocals';
   @override
   String get makeSubmit => 'Make';
   @override
@@ -826,6 +879,43 @@ class _En extends S {
   String makeSubmitCount(int n) => 'Make $n songs';
   @override
   String get makeQueued => 'Added to the queue';
+  @override
+  String get makeVocals => 'Vocals';
+  @override
+  String get makeVocalsAuto => 'Write for me';
+  @override
+  String get makeVocalsOwn => 'My lyrics';
+  @override
+  String get makeRecent => 'Recent prompts';
+  @override
+  String get makeAgain => 'Make again with these settings';
+  @override
+  String get makeSnippets => 'Snippets';
+  @override
+  String get snippetAdd => 'Add phrase';
+  @override
+  String get snippetHint => 'e.g. 80s synths';
+  @override
+  String get snippetSave => 'Save';
+  @override
+  String get snippetEdit => 'Edit snippets';
+  @override
+  String get snippetDone => 'Done';
+  @override
+  String get makeForget => 'Remove';
+  @override
+  String get makeClose => 'Close';
+  @override
+  String get makeUntitled => 'What should it sound like?';
+  @override
+  List<String> get snippetStarters => const [
+    'female vocal',
+    'male vocal',
+    'calm piano',
+    'acoustic guitar',
+    '80s synths',
+    'upbeat drums',
+  ];
   @override
   String makingPct(int p) => 'Making $p%';
   @override
@@ -983,6 +1073,7 @@ class _En extends S {
     ApiFail.devices => 'Could not load the devices',
     ApiFail.info => 'Could not load song info',
     ApiFail.make => 'Could not start making the song',
+    ApiFail.snippet => "Couldn't update your phrases",
   };
 }
 
@@ -1205,6 +1296,43 @@ class _Ja extends S {
   @override
   String get makeQueued => 'キューに入れました';
   @override
+  String get makeVocals => 'ボーカル';
+  @override
+  String get makeVocalsAuto => '歌詞はおまかせ';
+  @override
+  String get makeVocalsOwn => '自分で書く';
+  @override
+  String get makeRecent => '最近のプロンプト';
+  @override
+  String get makeAgain => 'この設定でもう一度作る';
+  @override
+  String get makeSnippets => 'スニペット';
+  @override
+  String get snippetAdd => 'フレーズを追加';
+  @override
+  String get snippetHint => '例: 80年代シンセ';
+  @override
+  String get snippetSave => '保存';
+  @override
+  String get snippetEdit => 'スニペットを整理';
+  @override
+  String get snippetDone => '完了';
+  @override
+  String get makeForget => '削除';
+  @override
+  String get makeClose => '閉じる';
+  @override
+  String get makeUntitled => 'どんな曲にしますか？';
+  @override
+  List<String> get snippetStarters => const [
+    '女性ボーカル',
+    '男性ボーカル',
+    '穏やかなピアノ',
+    'アコースティックギター',
+    '80年代シンセ',
+    'ノリのいいビート',
+  ];
+  @override
   String makingPct(int p) => '作成中 $p%';
   @override
   String get uploadTitle => 'ファイルをアップロード';
@@ -1354,5 +1482,6 @@ class _Ja extends S {
     ApiFail.devices => '端末の一覧を取得できませんでした',
     ApiFail.info => '曲の情報を読み込めませんでした',
     ApiFail.make => '曲づくりを始められませんでした',
+    ApiFail.snippet => 'フレーズを更新できませんでした',
   };
 }

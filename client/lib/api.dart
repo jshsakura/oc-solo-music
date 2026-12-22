@@ -109,6 +109,7 @@ class Job {
     required this.progress,
     this.hasCover = false,
     this.duration,
+    this.prompt,
   });
 
   factory Job.fromJson(Map<String, dynamic> json) => Job(
@@ -122,6 +123,10 @@ class Job {
     hasCover: json['cover'] == true,
     duration: switch (json['duration']) {
       final num d when d > 0 => d.toDouble(),
+      _ => null,
+    },
+    prompt: switch (json['request']) {
+      final Map<String, dynamic> r => MakePrompt.fromJson(r),
       _ => null,
     },
   );
@@ -141,6 +146,9 @@ class Job {
 
   /// 수노가 알려 준 곡 길이(초)입니다. 모르면 비어 있습니다.
   final double? duration;
+
+  /// 곡을 부탁한 내용입니다. 내가 부탁한 곡에만 서버가 넣어 줍니다.
+  final MakePrompt? prompt;
 
   bool get isActive => active.contains(status);
   bool get isRunning => status == 'recording' || status == 'making';
@@ -168,6 +176,7 @@ enum ApiFail {
   devices,
   info,
   make,
+  snippet,
 }
 
 /// 서버가 이 요청을 누구로 보는지입니다.
@@ -378,6 +387,43 @@ class Api {
     }
   }
 
+  /// 최근에 쓴 프롬프트와 스니펫입니다. 못 받아도 만들기는 되므로 빈 채로 둡니다.
+  Future<PromptShelf> prompts() async {
+    try {
+      final res = await _client.get(_at('/api/prompts'));
+      if (res.statusCode != 200) return const PromptShelf();
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      return body is Map<String, dynamic>
+          ? PromptShelf.fromJson(body)
+          : const PromptShelf();
+    } on Exception {
+      return const PromptShelf();
+    }
+  }
+
+  Future<void> forgetPrompt(String id) => _json(
+    _client.delete(_at('/api/prompts/${Uri.encodeComponent(id)}')),
+    ApiFail.snippet,
+  );
+
+  Future<Snippet> addSnippet(String text) async {
+    final body = await _json(
+      _client.post(
+        _at('/api/snippets'),
+        headers: _jsonHeaders,
+        body: jsonEncode({'text': text}),
+      ),
+      ApiFail.snippet,
+    );
+    if (body is! Map<String, dynamic>) throw ApiException(ApiFail.snippet);
+    return Snippet.fromJson(body);
+  }
+
+  Future<void> removeSnippet(String id) => _json(
+    _client.delete(_at('/api/snippets/${Uri.encodeComponent(id)}')),
+    ApiFail.snippet,
+  );
+
   Uri downloadUri(String id) => _at('/api/download/${Uri.encodeComponent(id)}');
 
   /// 곡 하나의 가사입니다. 못 받으면 빈 글로 돌려줘서 가사 칸이 조용히 숨습니다.
@@ -581,4 +627,64 @@ class MakeTheme {
 
   final String id, name;
   final bool instrumental;
+}
+
+/// 곡 하나를 부탁하는 내용입니다. 최근 프롬프트와 작업 기록이 같이 씁니다.
+@immutable
+class MakePrompt {
+  const MakePrompt({
+    this.id = '',
+    this.idea = '',
+    this.lyrics = '',
+    this.theme = '',
+    this.instrumental = false,
+  });
+
+  factory MakePrompt.fromJson(Map<String, dynamic> j) => MakePrompt(
+    id: j['id'] as String? ?? '',
+    idea: j['idea'] as String? ?? '',
+    lyrics: j['lyrics'] as String? ?? '',
+    theme: j['theme'] as String? ?? '',
+    instrumental: j['instrumental'] == true,
+  );
+
+  final String id, idea, lyrics, theme;
+  final bool instrumental;
+
+  Map<String, Object> toJson() => {
+    'idea': idea,
+    'lyrics': lyrics,
+    'theme': theme,
+    'instrumental': instrumental,
+  };
+}
+
+/// 자주 쓰는 문구입니다.
+@immutable
+class Snippet {
+  const Snippet({required this.id, required this.text});
+
+  factory Snippet.fromJson(Map<String, dynamic> j) =>
+      Snippet(id: j['id'] as String? ?? '', text: j['text'] as String? ?? '');
+
+  final String id, text;
+}
+
+@immutable
+class PromptShelf {
+  const PromptShelf({this.recent = const [], this.snippets = const []});
+
+  factory PromptShelf.fromJson(Map<String, dynamic> j) {
+    List<T> list<T>(String key, T Function(Map<String, dynamic>) make) => [
+      if (j[key] case final List<dynamic> rows)
+        for (final row in rows.whereType<Map<String, dynamic>>()) make(row),
+    ];
+    return PromptShelf(
+      recent: list('recent', MakePrompt.fromJson),
+      snippets: list('snippets', Snippet.fromJson),
+    );
+  }
+
+  final List<MakePrompt> recent;
+  final List<Snippet> snippets;
 }

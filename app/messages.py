@@ -127,6 +127,21 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The length must be between 10 and 600 seconds",
         "ja": "曲の長さは 10 秒から 600 秒の間で決めます",
     },
+    "prompt.not_found": {
+        "ko": "이미 지운 문구입니다",
+        "en": "That one is already gone",
+        "ja": "すでに削除されています",
+    },
+    "snippet.bad_text": {
+        "ko": "스니펫은 {limit}자 안에서 적어 주세요",
+        "en": "Keep a snippet within {limit} characters",
+        "ja": "スニペットは {limit} 文字以内で書いてください",
+    },
+    "snippet.full": {
+        "ko": "스니펫은 {limit}개까지 담을 수 있습니다. 안 쓰는 것을 지워 주세요",
+        "en": "You can keep {limit} snippets. Remove one you don't use",
+        "ja": "スニペットは {limit} 個までです。使わないものを削除してください",
+    },
     "make.writing": {
         "ko": "가사와 곡 설명을 쓰는 중입니다",
         "en": "Writing the lyrics and the sound",

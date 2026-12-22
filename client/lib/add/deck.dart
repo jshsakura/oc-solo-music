@@ -123,7 +123,9 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
                 child: _Cassette(
                   spin: _spin,
                   progress: job?.progress.clamp(0.0, 1.0) ?? 0.0,
-                  label: job == null ? s.tapeHint : 'A · ${job.label}',
+                  label: job == null
+                      ? s.tapeHint
+                      : 'A · ${job.label.isEmpty ? s.crateMade : job.label}',
                   cover: job != null && job.hasCover
                       ? CoverImage(
                           url: widget.api.jobCoverUri(job.id).toString(),

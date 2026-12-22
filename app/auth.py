@@ -48,6 +48,7 @@ class Who:
     owner: bool
     email: str = ""
     device_id: str = ""
+    account: str = "local"  # 프롬프트처럼 사람마다 따로 두는 것의 주인. 짝지은 기기는 QR 을 띄운 사람을 따른다
 
 
 def _hash(value: str) -> str:
@@ -58,19 +59,27 @@ def _db(lib: Path) -> sqlite3.Connection:
     db = sqlite3.connect(lib / "solo.db")
     db.row_factory = sqlite3.Row
     db.executescript(DEVICES_SCHEMA)
+    for table in ("devices", "pair_codes"):
+        if "account" not in {c["name"] for c in db.execute(f"PRAGMA table_info({table})")}:
+            try:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN account TEXT NOT NULL DEFAULT ''")
+            except sqlite3.OperationalError as error:  # 동시에 온 다른 요청이 먼저 넣었습니다
+                if "duplicate column" not in str(error):
+                    raise
     return db
 
 
 # ── 짝짓기 ──────────────────────────────────────────────────────────────
 
-def new_pair_code(lib: Path, now: float | None = None) -> tuple[str, float]:
+def new_pair_code(lib: Path, now: float | None = None, account: str = "") -> tuple[str, float]:
     """QR 에 담을 1회용 코드입니다. 화면에 오래 떠 있어도 짧게 살고 한 번 쓰면 사라집니다."""
     now = time.time() if now is None else now
     code = secrets.token_urlsafe(18)
     expires = now + PAIR_TTL
     with _db(lib) as db:
         db.execute("DELETE FROM pair_codes WHERE expires < ?", (now,))
-        db.execute("INSERT INTO pair_codes (code_hash, expires) VALUES (?, ?)", (_hash(code), expires))
+        db.execute("INSERT INTO pair_codes (code_hash, expires, account) VALUES (?, ?, ?)",
+                   (_hash(code), expires, account))
     return code, expires
 
 
@@ -78,7 +87,7 @@ def claim_pair_code(lib: Path, code: str, name: str, platform: str, now: float |
     """코드를 기기 토큰으로 바꿉니다. 코드가 없거나 지났으면 None 입니다."""
     now = time.time() if now is None else now
     with _db(lib) as db:
-        row = db.execute("DELETE FROM pair_codes WHERE code_hash=? RETURNING expires", (_hash(code),)).fetchone()
+        row = db.execute("DELETE FROM pair_codes WHERE code_hash=? RETURNING expires, account", (_hash(code),)).fetchone()
         if row is None or row["expires"] < now:
             return None
         token = secrets.token_urlsafe(32)
@@ -89,8 +98,8 @@ def claim_pair_code(lib: Path, code: str, name: str, platform: str, now: float |
             "created": now,
         }
         db.execute(
-            "INSERT INTO devices (id, name, platform, token_hash, created) VALUES (?, ?, ?, ?, ?)",
-            (device["id"], device["name"], device["platform"], _hash(token), now),
+            "INSERT INTO devices (id, name, platform, token_hash, created, account) VALUES (?, ?, ?, ?, ?, ?)",
+            (device["id"], device["name"], device["platform"], _hash(token), now, row["account"]),
         )
     return {**device, "token": token}
 
@@ -104,6 +113,13 @@ def list_devices(lib: Path) -> list[dict]:
 def remove_device(lib: Path, device_id: str) -> bool:
     with _db(lib) as db:
         return db.execute("DELETE FROM devices WHERE id=?", (device_id,)).rowcount > 0
+
+
+def device_account(lib: Path, device_id: str) -> str:
+    """짝지을 때 QR 을 띄운 사람입니다. 이 기록이 생기기 전에 짝지은 기기는 기기마다 따로 봅니다."""
+    with _db(lib) as db:
+        row = db.execute("SELECT account FROM devices WHERE id=?", (device_id,)).fetchone()
+    return (row["account"] if row else "") or f"device:{device_id}"
 
 
 def device_for_token(lib: Path, token: str, now: float | None = None) -> str | None:
@@ -174,11 +190,11 @@ def identify(*, lib: Path, authorization: str, access_token: str, password: str,
     if scheme.lower() == "bearer" and value:
         device = device_for_token(lib, value.strip())
         if device:
-            return Who(via="device", owner=False, device_id=device)
+            return Who(via="device", owner=False, device_id=device, account=device_account(lib, device))
     if access and access_token:
         email = access.email(access_token)
         if email is not None:
-            return Who(via="access", owner=True, email=email)
+            return Who(via="access", owner=True, email=email, account=email.lower())
     if password and password_ok(authorization, password):
         return Who(via="password", owner=True)
     if not password and access is None:
