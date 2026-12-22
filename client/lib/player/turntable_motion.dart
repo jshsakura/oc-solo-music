@@ -47,9 +47,10 @@ String formatTimeFine(double seconds) {
   return '${whole ~/ 60}:${(whole % 60).toString().padLeft(2, '0')}.$tenth';
 }
 
-double? armDropFraction(double angleDeg) {
+/// [fine] 이면 처음 근처에서도 붙지 않습니다. 천천히 맞추는 손을 방해하지 않습니다.
+double? armDropFraction(double angleDeg, {bool fine = false}) {
   if (angleDeg < armStart - startSnapBefore) return null;
-  if (angleDeg <= armStart + startSnapAfter) return 0;
+  if (angleDeg <= armStart + (fine ? 0 : startSnapAfter)) return 0;
   return min(1.0, (angleDeg - armStart) / armSpan);
 }
 
@@ -129,6 +130,29 @@ double breath(double t) => 0.5 - 0.5 * cos(2 * pi * t / 3.2);
 
 /// 손으로 돌리는 위치가 몇 번째 틱 칸에 있는지입니다. 칸이 바뀔 때 손끝에 틱을 줍니다.
 int scrubTick(double secs) => (secs / scrubTickSecs).floor();
+
+/// 손을 뗀 순간의 판 빠르기(도/초)입니다. [at] 은 판 가운데에서 본 손끝, [velocity] 는 손끝의 빠르기(px/초)입니다.
+/// 가운데를 도는 방향의 빠르기만 셉니다. 라벨 가까이에서는 조금만 밀어도 끝없이 빨라지므로 거리를 40 으로 봅니다.
+double flingSpeed(Offset at, Offset velocity) {
+  final r2 = max(at.distanceSquared, 40.0 * 40.0);
+  final around = at.dx * velocity.dy - at.dy * velocity.dx;
+  return (around / r2 * 180 / pi).clamp(-flingMax, flingMax);
+}
+
+const flingMax = 1800.0;
+
+/// 이보다 느리게 거꾸로 도는 판은 모터가 바로 붙잡아 돌립니다. 살짝 밀린 손이 되감기로 번지지 않습니다.
+const flingGrip = 150.0;
+
+/// 손에서 놓인 판을 한 프레임 진행합니다. 거꾸로 튕긴 판은 마찰로 천천히 힘이 빠지며 길게 되감기고,
+/// 힘이 다하면 모터가 0.25초 만에 제 속도로 끌어올려 곡이 곧바로 이어집니다.
+double coastStep(double speed, double target, double dt) {
+  if (speed < -flingGrip) return speed + (120 - speed * .3) * dt;
+  if (speed > max(target, normalSpeed) + .5) return spinStep(speed, target, dt);
+  final rate = (target > 0 ? 800.0 : normalSpeed / spinDownSecs) * dt;
+  final diff = target - speed;
+  return diff.abs() <= rate ? target : speed + rate * diff.sign;
+}
 
 /// 손에서 놓인 판이 제 속도(또는 멈춤)와 이만큼(도/초) 안으로 들어오면 원래 재생에 넘깁니다.
 const coastDone = 16.0;
