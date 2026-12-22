@@ -338,22 +338,45 @@ class Api {
   }
 
   /// 곡 설명으로 새 곡을 만들기 대기열에 넣습니다. 가사를 비우면 서버가 씁니다.
+  /// 테마를 고르면 곡 설명을 비워도 되고, 같은 테마로 여러 곡을 한 번에 넣으면 곡마다 다르게 만듭니다.
+  /// 연주곡인지를 정하지 않으면 테마의 기본을 따릅니다.
   Future<void> make({
-    required String idea,
+    String idea = '',
+    String theme = '',
+    int count = 1,
     String lyrics = '',
-    bool instrumental = false,
+    bool? instrumental,
   }) => _json(
     _client.post(
       _at('/api/make'),
       headers: _jsonHeaders,
       body: jsonEncode({
         'idea': idea,
+        'theme': theme,
+        'count': count,
         'lyrics': lyrics,
-        'instrumental': instrumental,
+        'instrumental': ?instrumental,
       }),
     ),
     ApiFail.make,
   );
+
+  /// 곡 만들기 테마입니다. 못 받으면 테마 없이 곡 설명만으로 만듭니다.
+  Future<List<MakeTheme>> themes() async {
+    try {
+      final res = await _client.get(_at('/api/themes'));
+      if (res.statusCode != 200) return const [];
+      final body = jsonDecode(res.body);
+      return body is List
+          ? body
+                .whereType<Map<String, dynamic>>()
+                .map(MakeTheme.fromJson)
+                .toList()
+          : const [];
+    } on Exception {
+      return const [];
+    }
+  }
 
   Uri downloadUri(String id) => _at('/api/download/${Uri.encodeComponent(id)}');
 
@@ -540,4 +563,22 @@ class _Speaking extends http.BaseClient {
 
   @override
   void close() => _inner.close();
+}
+
+/// 곡 만들기 테마 하나입니다. 이름은 서버가 화면 언어로 줍니다.
+class MakeTheme {
+  const MakeTheme({
+    required this.id,
+    required this.name,
+    this.instrumental = false,
+  });
+
+  factory MakeTheme.fromJson(Map<String, dynamic> j) => MakeTheme(
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    instrumental: j['instrumental'] == true,
+  );
+
+  final String id, name;
+  final bool instrumental;
 }

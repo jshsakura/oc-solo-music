@@ -112,6 +112,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Describe the song in up to {limit} characters",
         "ja": "どんな曲にするか {limit} 文字以内で書いてください",
     },
+    "make.bad_theme": {
+        "ko": "없는 테마입니다",
+        "en": "There is no such theme",
+        "ja": "そのテーマはありません",
+    },
+    "make.bad_count": {
+        "ko": "한 번에 1곡에서 {limit}곡까지 만들 수 있습니다",
+        "en": "You can make 1 to {limit} songs at a time",
+        "ja": "一度に1曲から{limit}曲まで作れます",
+    },
     "make.bad_duration": {
         "ko": "곡 길이는 10초에서 600초 사이로 정합니다",
         "en": "The length must be between 10 and 600 seconds",

@@ -136,6 +136,10 @@ abstract class S {
   String get makeLyricsHint;
   String get makeInstrumental;
   String get makeSubmit;
+  String get makeThemes;
+  String get makeCount;
+  String get makeIdeaHintTheme;
+  String makeSubmitCount(int n);
   String get makeQueued;
   String makingPct(int p);
   // 올리기
@@ -428,6 +432,14 @@ class _Ko extends S {
   String get makeInstrumental => '노래 없이 연주만';
   @override
   String get makeSubmit => '만들기';
+  @override
+  String get makeThemes => '테마';
+  @override
+  String get makeCount => '곡 수';
+  @override
+  String get makeIdeaHintTheme => '더 바라는 점이 있으면 적습니다. 비워 두어도 됩니다';
+  @override
+  String makeSubmitCount(int n) => '$n곡 만들기';
   @override
   String get makeQueued => '만들기 대기열에 넣었습니다';
   @override
@@ -804,6 +816,15 @@ class _En extends S {
   @override
   String get makeSubmit => 'Make';
   @override
+  String get makeThemes => 'Theme';
+  @override
+  String get makeCount => 'Songs';
+  @override
+  String get makeIdeaHintTheme =>
+      'Anything else you want? You can leave this empty';
+  @override
+  String makeSubmitCount(int n) => 'Make $n songs';
+  @override
   String get makeQueued => 'Added to the queue';
   @override
   String makingPct(int p) => 'Making $p%';
@@ -1173,6 +1194,14 @@ class _Ja extends S {
   String get makeInstrumental => 'ボーカルなし';
   @override
   String get makeSubmit => '作る';
+  @override
+  String get makeThemes => 'テーマ';
+  @override
+  String get makeCount => '曲数';
+  @override
+  String get makeIdeaHintTheme => 'ほかに希望があれば書きます。空のままでも作れます';
+  @override
+  String makeSubmitCount(int n) => '$n曲作る';
   @override
   String get makeQueued => 'キューに入れました';
   @override

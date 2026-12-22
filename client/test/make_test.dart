@@ -15,12 +15,26 @@ class _MakeApi extends Api {
 
   @override
   Future<void> make({
-    required String idea,
+    String idea = '',
+    String theme = '',
+    int count = 1,
     String lyrics = '',
-    bool instrumental = false,
+    bool? instrumental,
   }) async {
-    sent.add({'idea': idea, 'lyrics': lyrics, 'instrumental': instrumental});
+    sent.add({
+      'idea': idea,
+      'theme': theme,
+      'count': count,
+      'lyrics': lyrics,
+      'instrumental': ?instrumental,
+    });
   }
+
+  @override
+  Future<List<MakeTheme>> themes() async => const [
+    MakeTheme(id: 'game-battle', name: 'Game battle', instrumental: true),
+    MakeTheme(id: 'cafe', name: 'Cafe'),
+  ];
 }
 
 Job making({String detail = 'Making the song'}) => Job.fromJson({
@@ -83,7 +97,47 @@ void main() {
     await tester.pump();
 
     expect(api.sent, [
-      {'idea': 'lo-fi rain', 'lyrics': '', 'instrumental': true},
+      {
+        'idea': 'lo-fi rain',
+        'theme': '',
+        'count': 1,
+        'lyrics': '',
+        'instrumental': true,
+      },
+    ]);
+  });
+
+  testWidgets('a theme alone can be sent, as several different songs', (
+    tester,
+  ) async {
+    final api = _MakeApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MakeSheet(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('make-theme-game-battle')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('make-count-3')));
+    await tester.tap(find.byKey(const Key('make-count-3')));
+    await tester.pump();
+
+    expect(find.text('Make 3 songs'), findsOneWidget);
+    expect(find.byKey(const Key('make-lyrics')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('make-send')));
+    await tester.tap(find.byKey(const Key('make-send')));
+    await tester.pump();
+
+    expect(api.sent, [
+      {
+        'idea': '',
+        'theme': 'game-battle',
+        'count': 3,
+        'lyrics': '',
+        'instrumental': true,
+      },
     ]);
   });
 
