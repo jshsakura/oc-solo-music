@@ -239,22 +239,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
               height: 72,
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 56 + (on ? 26 : 10),
-                    height: 56,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        AnimatedPositioned(
-                          duration: const Duration(milliseconds: 450),
-                          curve: Curves.easeOutBack,
-                          left: on ? 30 : 10,
-                          top: 4,
-                          child: _PeekDisc(spinning: on && widget.playing),
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Sleeve(track: t, api: widget.api, size: 56, radius: 8),
+                      // 지금 곡은 표지 위에 표시해서, 모든 줄의 글자가 같은 자리에서 시작합니다.
+                      if (on)
+                        Container(
+                          width: 56,
+                          height: 56,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0x8016161A),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: EqualizerBars(
+                            playing: widget.playing,
+                            height: 18,
+                            color: Palette.butter,
+                          ),
                         ),
-                        Sleeve(track: t, api: widget.api, size: 56, radius: 8),
-                      ],
-                    ),
+                    ],
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -262,46 +267,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 260),
-                              curve: Curves.easeOutCubic,
-                              child: on
-                                  ? Padding(
-                                      padding: const EdgeInsets.only(right: 7),
-                                      child: EqualizerBars(
-                                        playing: widget.playing,
-                                        height: 11,
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                            Expanded(
-                              child: Text(
-                                t.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: on
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
+                        Text(
+                          t.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                          ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Row(
                           children: [
                             Flexible(child: ArtistTag(t.artist)),
-                            const SizedBox(width: 8),
                             Text(
-                              formatTime(t.duration),
+                              ' · ${formatTime(t.duration)}',
                               style: const TextStyle(
-                                fontSize: 12,
-                                color: Palette.faint,
+                                fontSize: 13,
+                                height: 1.3,
+                                color: Palette.secondary,
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
@@ -369,7 +353,7 @@ class _ListSkeleton extends StatelessWidget {
     key: const Key('library-skeleton'),
     child: LayoutBuilder(
       builder: (context, box) {
-        final text = box.maxWidth - 40 - 66 - 14 - 22;
+        final text = box.maxWidth - 40 - 56 - 14 - 22;
         return ListView.separated(
           physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -380,14 +364,7 @@ class _ListSkeleton extends StatelessWidget {
             height: 72,
             child: Row(
               children: [
-                const SizedBox(
-                  width: 66,
-                  height: 56,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Bone(width: 56, height: 56, radius: 8),
-                  ),
-                ),
+                const Bone(width: 56, height: 56, radius: 8),
                 const SizedBox(width: 14),
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -408,80 +385,6 @@ class _ListSkeleton extends StatelessWidget {
           ),
         );
       },
-    ),
-  );
-}
-
-/// 지금 곡 표지 뒤로 삐져나온 판입니다. 재생 중이면 홈과 빛줄기가 보이게 천천히 돕니다.
-class _PeekDisc extends StatefulWidget {
-  const _PeekDisc({required this.spinning});
-  final bool spinning;
-
-  @override
-  State<_PeekDisc> createState() => _PeekDiscState();
-}
-
-class _PeekDiscState extends State<_PeekDisc>
-    with SingleTickerProviderStateMixin {
-  // 33⅓ rpm 의 절반쯤으로 천천히 돕니다.
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3600),
-  );
-
-  void _sync() {
-    final run = widget.spinning && !reducedMotion(context);
-    if (run && !_c.isAnimating) _c.repeat();
-    if (!run && _c.isAnimating) _c.stop();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(_PeekDisc old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: RotationTransition(
-      turns: _c,
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [Palette.butter, Palette.butter, Palette.ink, Palette.ink],
-            stops: [0, .3, .31, 1],
-          ),
-        ),
-        foregroundDecoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: SweepGradient(
-            colors: [
-              Color(0x00FFFFFF),
-              Color(0x38FFFFFF),
-              Color(0x00FFFFFF),
-              Color(0x00FFFFFF),
-              Color(0x22FFFFFF),
-              Color(0x00FFFFFF),
-            ],
-            stops: [0, .08, .18, .5, .58, .68],
-          ),
-        ),
-      ),
     ),
   );
 }

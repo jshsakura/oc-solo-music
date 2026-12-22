@@ -7,6 +7,10 @@ import 'package:just_audio_background/just_audio_background.dart';
 
 import 'api.dart';
 import 'platform/now_playing.dart';
+import 'platform/scratch_sound.dart';
+
+/// 서버가 파형을 재는 촘촘함입니다. groove.py 의 PEAKS_PER_SEC 와 같습니다.
+const peaksPerSec = 20;
 
 enum Repeat { off, all, one }
 
@@ -73,7 +77,9 @@ class PlayerController extends ChangeNotifier {
   double? scrubbing;
 
   Track? get current => queue.isEmpty ? null : queue[index];
-  bool get playing => _player.playing;
+
+  /// 판을 손으로 쥔 동안에는 엔진이 멈춰 있어도, 놓으면 이어질 상태를 그대로 보여 줍니다.
+  bool get playing => _held ? _resume : _player.playing;
 
   /// 서버가 잰 길이를 먼저 씁니다. 엔진의 길이는 곡을 바꾼 직전엔 앞 곡 값이 남아 있을 수 있습니다.
   double get durationSecs {
@@ -81,6 +87,145 @@ class PlayerController extends ChangeNotifier {
     if (known > 0) return known;
     final d = _player.duration;
     return d != null && d > Duration.zero ? d.inMilliseconds / 1000 : 0;
+  }
+
+  /// 곡 전체의 파형입니다. 1초를 [peaksPerSec] 칸으로 나눈 소리의 높이(0~255)이고, 못 받으면 null 입니다.
+  Uint8List? peaks;
+
+  Future<void> _loadPeaks(String id) async {
+    peaks = null;
+    try {
+      final got = await api.peaks(id);
+      if (current?.id != id || _gone) return;
+      peaks = got;
+      notifyListeners();
+    } on Exception {
+      // 파형이 없어도 막대로 자리를 옮길 수 있습니다.
+    }
+  }
+
+  /// 바늘 둘레를 확대한 파형이 펼쳐져 있습니다. 손을 떼고 잠시 지나면 접힙니다.
+  bool fine = false;
+  Timer? _fineTimer;
+  static const _fineFor = Duration(seconds: 6);
+
+  void openFine() {
+    _fineTimer?.cancel();
+    _fineTimer = Timer(_fineFor, () {
+      if (_held || scrubbing != null) return openFine();
+      fine = false;
+      notifyListeners();
+    });
+    if (fine) return;
+    fine = true;
+    notifyListeners();
+  }
+
+  final _sound = ScratchSound();
+  bool _held = false, _resume = false, _gone = false;
+  int _grip = 0;
+  final Set<int> _chunks = {};
+
+  /// 조각 하나의 길이(초)와, 이웃 조각을 미리 받을 거리입니다. 서버의 groove.py 와 같아야 합니다.
+  static const _chunkSecs = 10, _chunkAhead = 3.0, _chunksKept = 12;
+
+  /// 판을 손으로 쥡니다. 이제부터 소리는 [turn] 으로 돌린 만큼만 납니다.
+  void grab() {
+    if (current == null) return;
+    // 놓은 판이 재생으로 넘어가는 중에 다시 쥐면, 먼저 하던 넘기기는 없던 일이 됩니다.
+    _grip++;
+    _resume = playing;
+    _held = true;
+    scrubbing = shownSecs;
+    unawaited(_player.pause());
+    _sound.move(scrubbing!, 0);
+    _feed(scrubbing!);
+    notifyListeners();
+  }
+
+  /// 판이 곡의 [secs] 초만큼 돌았습니다. [speed] 는 제 속도의 몇 배인지이고 음수면 거꾸로입니다.
+  void turn(double secs, double speed) {
+    if (!_held) return;
+    final to = (scrubbing! + secs)
+        .clamp(0.0, max(0.0, durationSecs - .1))
+        .toDouble();
+    final stuck = (to - scrubbing! - secs).abs() > .001;
+    scrubbing = to;
+    _sound.move(to, stuck ? 0 : speed);
+    _feed(to);
+    notifyListeners();
+  }
+
+  /// 손을 뗍니다. 듣던 중이었으면 그 자리부터 이어지고, 엔진이 따라붙을 때까지 판 소리가 틈을 메웁니다.
+  Future<void> letGo() async {
+    if (!_held) return;
+    const catchUp = .12;
+    final at = scrubbing!, grip = _grip;
+    if (_resume) _sound.move(at, pitch, cruise: true);
+    final to = _resume ? at + catchUp : at;
+    position = Duration(milliseconds: (to * 1000).round());
+    try {
+      await _player.seek(position);
+      if (_resume && grip == _grip) {
+        unawaited(_player.play());
+        await _player
+            .createPositionStream(
+              minPeriod: const Duration(milliseconds: 16),
+              maxPeriod: const Duration(milliseconds: 30),
+            )
+            .firstWhere((p) => p.inMilliseconds > to * 1000 + 20)
+            .timeout(
+              const Duration(milliseconds: 600),
+              onTimeout: () => position,
+            );
+      }
+    } on Exception catch (e) {
+      error = e;
+    }
+    if (grip == _grip) _release();
+  }
+
+  /// 바늘이 판에 닿는 소리를 냅니다.
+  void needleDown() => _sound.tick();
+
+  void _release() {
+    _grip++;
+    _sound.end();
+    _held = false;
+    scrubbing = null;
+    if (!_gone) notifyListeners();
+  }
+
+  /// 지금 자리의 소리 조각을 받고, 조각 끝에 가까우면 이웃도 받습니다.
+  void _feed(double secs) {
+    final n = secs ~/ _chunkSecs;
+    final inside = secs - n * _chunkSecs;
+    final last = durationSecs ~/ _chunkSecs;
+    for (final want in [
+      n,
+      if (inside < _chunkAhead) n - 1,
+      if (inside > _chunkSecs - _chunkAhead) n + 1,
+    ]) {
+      if (want < 0 || want > last || _chunks.contains(want)) continue;
+      if (_chunks.length >= _chunksKept) _forgetChunks();
+      _chunks.add(want);
+      unawaited(_fetch(current!.id, want));
+    }
+  }
+
+  Future<void> _fetch(String id, int n) async {
+    try {
+      final pcm = await api.pcm(id, n);
+      if (current?.id == id && _chunks.contains(n)) _sound.chunk(n, pcm);
+    } on Exception {
+      // 못 받은 조각은 판 긁는 소리만 납니다. 다음에 그 자리에 오면 다시 받습니다.
+      if (current?.id == id) _chunks.remove(n);
+    }
+  }
+
+  void _forgetChunks() {
+    _chunks.clear();
+    _sound.clear();
   }
 
   double get shownSecs => scrubbing ?? position.inMilliseconds / 1000;
@@ -106,8 +251,11 @@ class PlayerController extends ChangeNotifier {
   Future<void> _open({required bool play}) async {
     final track = current;
     if (track == null) return;
+    if (_held) _release();
+    _forgetChunks();
     position = Duration.zero;
     error = null;
+    unawaited(_loadPeaks(track.id));
     notifyListeners();
     try {
       if (kIsWeb && _used) await _freshPlayer();
@@ -244,7 +392,10 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _gone = true;
     _sleepTimer?.cancel();
+    _fineTimer?.cancel();
+    _sound.end();
     for (final s in _subs) {
       s.cancel();
     }

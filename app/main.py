@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, cover_art, library, live, maker, messages, prompts, shares, suno_record, tags, themes, upload
+from . import auth, cover_art, groove, library, live, maker, messages, prompts, shares, suno_record, tags, themes, upload
 from .messages import msg
 from .serving import ranged_file
 
@@ -451,6 +451,29 @@ def api_download(track_id: str):
     name = " ".join(_UNSAFE_NAME.sub(" ", f"{artist} - {title}" if artist else title).split())[:150] or track_id
     return FileResponse(audio, filename=name + audio.suffix,
                         media_type="audio/mp4" if audio.suffix == ".m4a" else "audio/mpeg")
+
+
+_KEEP = {"Cache-Control": "private, max-age=604800"}  # 곡의 소리는 바뀌지 않습니다
+
+
+@app.get("/api/peaks/{track_id}")
+def api_peaks(track_id: str) -> Response:
+    """진행 막대에 그릴 파형입니다."""
+    heights = groove.peaks(find_track_file(track_id))
+    if not heights:
+        raise HTTPException(404)
+    return Response(heights, media_type="application/octet-stream", headers=_KEEP)
+
+
+@app.get("/api/pcm/{track_id}/{chunk}")
+def api_pcm(track_id: str, chunk: int) -> Response:
+    """판을 손으로 돌릴 때 낼 소리의 10초 조각입니다."""
+    if not 0 <= chunk < 24 * 360:
+        raise HTTPException(404)
+    sound = groove.pcm(find_track_file(track_id), chunk)
+    if not sound:
+        raise HTTPException(404)
+    return Response(sound, media_type="application/octet-stream", headers=_KEEP)
 
 
 @app.get("/api/lyrics/{track_id}")

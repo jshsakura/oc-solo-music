@@ -48,7 +48,9 @@ abstract class S {
   String get emptyCrate;
 
   // 재생
-  String get nowPlaying;
+  String get fineLabel;
+  String get fineBack;
+  String get fineForward;
   String get lyricsLabel;
   String get hintRestart;
   String get hintPrevRecord;
@@ -293,7 +295,11 @@ class _Ko extends S {
   @override
   String get emptyCrate => '이 분류에는 음악이 없습니다';
   @override
-  String get nowPlaying => '지금 재생';
+  String get fineLabel => '미세 조절';
+  @override
+  String get fineBack => '1초 뒤로';
+  @override
+  String get fineForward => '1초 앞으로';
   @override
   String get lyricsLabel => '가사';
   @override
@@ -758,7 +764,11 @@ class _En extends S {
   @override
   String get emptyCrate => 'No records here yet';
   @override
-  String get nowPlaying => 'Now playing';
+  String get fineLabel => 'Fine position';
+  @override
+  String get fineBack => 'Back 1 second';
+  @override
+  String get fineForward => 'Forward 1 second';
   @override
   String get lyricsLabel => 'Lyrics';
   @override
@@ -1244,7 +1254,11 @@ class _Ja extends S {
   @override
   String get emptyCrate => 'ここにはまだレコードがありません';
   @override
-  String get nowPlaying => '再生中';
+  String get fineLabel => '細かい位置調整';
+  @override
+  String get fineBack => '1秒戻る';
+  @override
+  String get fineForward => '1秒進む';
   @override
   String get lyricsLabel => '歌詞';
   @override

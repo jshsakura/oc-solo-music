@@ -279,7 +279,7 @@ class _ConnectSkeleton extends StatelessWidget {
         const SizedBox(height: 4),
         const TextBone(style: TextStyle(fontSize: 13), width: 180),
         const Padding(
-          padding: EdgeInsets.fromLTRB(4, 24, 0, 8),
+          padding: EdgeInsets.fromLTRB(0, 24, 0, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -322,7 +322,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) => Appear(index: 0, child: _header());
 
   Widget _header() => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 24, 0, 8),
+    padding: const EdgeInsets.fromLTRB(0, 24, 0, 8),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [

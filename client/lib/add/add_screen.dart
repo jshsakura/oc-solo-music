@@ -228,7 +228,7 @@ class _AddScreenState extends State<AddScreen> {
               ),
               if (_note != null || w.error != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+                  padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
                   child: Text(
                     w.error != null ? S.of(context).describe(w.error!) : _note!,
                     style: TextStyle(
@@ -240,7 +240,7 @@ class _AddScreenState extends State<AddScreen> {
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                padding: const EdgeInsets.fromLTRB(0, 6, 0, 0),
                 child: Text(
                   S.of(context).sunoOwnNote,
                   style: const TextStyle(fontSize: 11.5, color: Palette.faint),
@@ -465,7 +465,7 @@ class _HistoryTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 22, 4, 8),
+    padding: const EdgeInsets.fromLTRB(0, 22, 0, 8),
     child: Text(
       S.of(context).history,
       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
