@@ -326,6 +326,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ),
                     ),
                   ),
+                  if (widget.onMenu != null)
+                    IconButton(
+                      key: Key('song-more-${t.id}'),
+                      tooltip: S.of(context).menuMore,
+                      onPressed: () => widget.onMenu!(t, null),
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        size: 22,
+                        color: Palette.secondary,
+                      ),
+                    ),
                 ],
               ),
             ),

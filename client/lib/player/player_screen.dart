@@ -14,6 +14,7 @@ import 'turntable.dart';
 import '../l10n.dart';
 import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/track_info_sheet.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.ctl, this.loading = false});
@@ -205,31 +206,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                       titleStyle: titleStyle,
                                       artistStyle: artistStyle,
                                     ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Marquee(
-                                          track?.title ?? S.of(context).noTrack,
-                                          style: titleStyle,
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: track == null
-                                              ? Text(
-                                                  S.of(context).pickFromLibrary,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: artistStyle,
-                                                )
-                                              : ArtistTag(
-                                                  track.artist,
-                                                  large: true,
-                                                ),
-                                        ),
-                                      ],
+                                    child: _WithInfo(
+                                      ctl: c,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Marquee(
+                                            track?.title ??
+                                                S.of(context).noTrack,
+                                            style: titleStyle,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: track == null
+                                                ? Text(
+                                                    S
+                                                        .of(context)
+                                                        .pickFromLibrary,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: artistStyle,
+                                                  )
+                                                : ArtistTag(
+                                                    track.artist,
+                                                    large: true,
+                                                  ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                   SizedBox(height: gap),
@@ -546,4 +553,32 @@ class _HintChip extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// 제목 오른쪽에 곡 정보 단추를 둡니다. 올린 곡이 없으면 제목만 보입니다.
+class _WithInfo extends StatelessWidget {
+  const _WithInfo({required this.ctl, required this.child});
+
+  final PlayerController ctl;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final track = ctl.current;
+    return Row(
+      children: [
+        Expanded(child: child),
+        if (track != null)
+          IconButton(
+            key: const Key('player-info'),
+            tooltip: S.of(context).menuInfo,
+            onPressed: () => showTrackInfo(context, track: track, api: ctl.api),
+            icon: const Icon(
+              Icons.info_outline_rounded,
+              color: Palette.secondary,
+            ),
+          ),
+      ],
+    );
+  }
 }

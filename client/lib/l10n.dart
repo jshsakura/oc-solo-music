@@ -84,6 +84,7 @@ abstract class S {
   String get saved;
   String get download;
   String get menuPlay;
+  String get menuMore;
   String get menuUnlike;
   String get menuRemove;
   String get removedFromList;
@@ -342,6 +343,8 @@ class _Ko extends S {
   String get download => '파일 받기';
   @override
   String get menuPlay => '재생';
+  @override
+  String get menuMore => '더 보기';
   @override
   String get menuUnlike => '좋아요 취소';
   @override
@@ -647,6 +650,7 @@ class _Ko extends S {
     ApiFail.info => '곡 정보를 불러오지 못했습니다',
     ApiFail.make => '곡 만들기를 넣지 못했습니다',
     ApiFail.snippet => '문구를 저장하거나 지우지 못했습니다',
+    ApiFail.download => downloadFailed,
   };
 }
 
@@ -757,6 +761,8 @@ class _En extends S {
   String get download => 'Download';
   @override
   String get menuPlay => 'Play';
+  @override
+  String get menuMore => 'More';
   @override
   String get menuUnlike => 'Unlike';
   @override
@@ -1074,6 +1080,7 @@ class _En extends S {
     ApiFail.info => 'Could not load song info',
     ApiFail.make => 'Could not start making the song',
     ApiFail.snippet => "Couldn't update your phrases",
+    ApiFail.download => downloadFailed,
   };
 }
 
@@ -1179,6 +1186,8 @@ class _Ja extends S {
   String get download => 'ファイルを保存';
   @override
   String get menuPlay => '再生';
+  @override
+  String get menuMore => 'その他';
   @override
   String get menuUnlike => 'いいね解除';
   @override
@@ -1483,5 +1492,6 @@ class _Ja extends S {
     ApiFail.info => '曲の情報を読み込めませんでした',
     ApiFail.make => '曲づくりを始められませんでした',
     ApiFail.snippet => 'フレーズを更新できませんでした',
+    ApiFail.download => downloadFailed,
   };
 }

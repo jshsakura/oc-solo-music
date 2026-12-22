@@ -132,6 +132,15 @@ void main() {
     }
   });
 
+  testWidgets('the more button opens the same menu without playing', (t) async {
+    await open(t);
+    await t.tap(find.byKey(const Key('song-more-a')));
+    await t.pumpAndSettle();
+    expect(played, isEmpty);
+    expect(find.text('Download'), findsOneWidget);
+    expect(find.text('Song info'), findsOneWidget);
+  });
+
   testWidgets('a liked song offers to unlike', (t) async {
     api = _FakeApi();
     await t.pumpWidget(

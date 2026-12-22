@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
+import 'download.dart';
 import 'sleeve.dart';
 
 /// 곡 파일에 담긴 정보를 아래에서 올라오는 시트로 보여줍니다.
@@ -57,6 +58,8 @@ class _InfoBodyState extends State<_InfoBody> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
       children: [
         _Header(track: widget.track, api: widget.api),
+        const SizedBox(height: 16),
+        _DownloadButton(track: widget.track, api: widget.api),
         const SizedBox(height: 16),
         FutureBuilder<TrackInfo>(
           future: _info,
@@ -278,4 +281,51 @@ class _Note extends StatelessWidget {
       style: const TextStyle(color: Palette.secondary),
     ),
   );
+}
+
+class _DownloadButton extends StatefulWidget {
+  const _DownloadButton({required this.track, required this.api});
+
+  final Track track;
+  final Api api;
+
+  @override
+  State<_DownloadButton> createState() => _DownloadButtonState();
+}
+
+class _DownloadButtonState extends State<_DownloadButton> {
+  /// 결과는 단추 글자로 알립니다. 스낵바는 시트 뒤에 깔려 보이지 않습니다.
+  bool? _ok;
+
+  Future<void> _download() async {
+    bool ok;
+    try {
+      ok = await downloadTrack(widget.api, widget.track.id);
+    } on Exception {
+      ok = false;
+    }
+    if (mounted) setState(() => _ok = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return FilledButton.icon(
+      key: const Key('info-download'),
+      style: FilledButton.styleFrom(
+        backgroundColor: Palette.butter,
+        foregroundColor: Palette.ink,
+        minimumSize: const Size.fromHeight(50),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+      onPressed: _download,
+      icon: Icon(_ok == true ? Icons.check_rounded : Icons.download_rounded),
+      label: Text(switch (_ok) {
+        null => s.download,
+        true => s.downloadStarted,
+        false => s.downloadFailed,
+      }),
+    );
+  }
 }

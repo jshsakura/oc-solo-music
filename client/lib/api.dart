@@ -177,6 +177,7 @@ enum ApiFail {
   info,
   make,
   snippet,
+  download,
 }
 
 /// 서버가 이 요청을 누구로 보는지입니다.
@@ -425,6 +426,17 @@ class Api {
   );
 
   Uri downloadUri(String id) => _at('/api/download/${Uri.encodeComponent(id)}');
+
+  /// 로그인 없이도 잠깐 받을 수 있는 주소입니다. 앱이 브라우저로 받을 때 씁니다.
+  Future<Uri> ticketedDownload(String id) async {
+    final body = await _json(
+      _client.post(_at('/api/download/${Uri.encodeComponent(id)}/ticket')),
+      ApiFail.download,
+    );
+    final ticket = body is Map ? body['ticket'] : null;
+    if (ticket is! String) throw ApiException(ApiFail.download);
+    return downloadUri(id).replace(queryParameters: {'ticket': ticket});
+  }
 
   /// 곡 하나의 가사입니다. 못 받으면 빈 글로 돌려줘서 가사 칸이 조용히 숨습니다.
   Future<String> lyrics(String id) async {

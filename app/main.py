@@ -13,6 +13,7 @@ import shutil
 import signal
 import sqlite3
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
@@ -308,6 +309,29 @@ def api_audio(track_id: str, request: Request):
     return ranged_file(audio, request, "audio/mp4" if audio.suffix == ".m4a" else "audio/mpeg")
 
 
+TICKET_TTL = 120  # 받기 표가 살아 있는 시간(초)
+tickets: dict[str, tuple[str, float]] = {}  # 받기 표 → (곡 id, 만료). 서버가 다시 켜지면 사라져도 됩니다
+
+
+@app.post("/api/download/{track_id}/ticket")
+def api_download_ticket(track_id: str) -> dict:
+    """앱이 브라우저에 넘길 받기 표입니다. 곡 하나에만, 잠깐만 통합니다.
+    폰의 다운로드 관리자가 같은 주소를 두 번 부를 수 있어 한 번 쓰고 버리지 않습니다."""
+    find_track_file(track_id)
+    now = time.monotonic()
+    for old in [t for t, (_, expires) in list(tickets.items()) if expires < now]:
+        tickets.pop(old, None)
+    ticket = secrets.token_urlsafe(24)
+    tickets[ticket] = (track_id, now + TICKET_TTL)
+    return {"ticket": ticket}
+
+
+def has_ticket(request: Request) -> bool:
+    track_id, expires = tickets.get(request.query_params.get("ticket", ""), ("", 0.0))
+    return (request.method in ("GET", "HEAD") and expires > time.monotonic()
+            and request.url.path == f"/api/download/{track_id}")
+
+
 _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
 
 
@@ -588,7 +612,7 @@ async def require_login(request: Request, call_next):
     """/api 는 늘 확인합니다. 화면 파일은 Access 를 쓸 때 Access 가 지키고, 비밀번호만 쓸 때는 여기서 지킵니다."""
     path = request.url.path
     guarded = path.startswith("/api/") or (PASSWORD and ACCESS is None)
-    if path in OPEN_PATHS or not guarded:
+    if path in OPEN_PATHS or not guarded or has_ticket(request):
         return await call_next(request)
     who = auth.identify(
         lib=LIB,
