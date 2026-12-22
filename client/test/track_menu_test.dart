@@ -37,9 +37,9 @@ class _FakeApi extends Api {
 
 /// 셸이 하는 일을 흉내 냅니다. 메뉴를 열어 고른 동작을 api 로 보내고 목록을 고칩니다.
 class _Host extends StatefulWidget {
-  const _Host({required this.api, required this.played});
+  const _Host({required this.api, required this.played, required this.opened});
   final _FakeApi api;
-  final List<String> played;
+  final List<String> played, opened;
 
   @override
   State<_Host> createState() => _HostState();
@@ -49,7 +49,8 @@ class _HostState extends State<_Host> {
   var tracks = [_t('a'), _t('b')];
 
   Future<void> _menu(Track t, Offset? at) async {
-    final a = await showTrackMenu(context, track: t, api: widget.api, at: at);
+    if (at == null) return widget.opened.add(t.id);
+    final a = await showTrackMenu(context, track: t, at: at);
     if (a == TrackAction.remove) {
       await widget.api.remove(t.id);
       setState(
@@ -88,12 +89,13 @@ class _HostState extends State<_Host> {
 
 void main() {
   late _FakeApi api;
-  late List<String> played;
+  late List<String> played, opened;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     api = _FakeApi();
     played = [];
+    opened = [];
   });
 
   Future<void> open(WidgetTester tester) async {
@@ -102,7 +104,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        home: _Host(api: api, played: played),
+        home: _Host(api: api, played: played, opened: opened),
       ),
     );
     await tester.pumpAndSettle();
@@ -116,57 +118,31 @@ void main() {
     expect(find.text('Remove from list'), findsNothing);
   });
 
-  testWidgets('a long press opens the sheet with every action', (t) async {
+  testWidgets('a long press and the more button open the song', (t) async {
     await open(t);
     await t.longPress(find.text('Song a'));
     await t.pumpAndSettle();
-    expect(played, isEmpty);
-    for (final label in [
-      'Play',
-      'Song info',
-      'Like',
-      'Share',
-      'Download',
-      'Remove from list',
-    ]) {
-      expect(find.text(label), findsOneWidget);
-    }
-  });
-
-  testWidgets('the more button opens the same menu without playing', (t) async {
-    await open(t);
-    await t.tap(find.byKey(const Key('song-more-a')));
+    await t.tap(find.byKey(const Key('song-more-b')));
     await t.pumpAndSettle();
     expect(played, isEmpty);
-    expect(find.text('Download'), findsOneWidget);
-    expect(find.text('Song info'), findsOneWidget);
+    expect(opened, ['a', 'b']);
   });
 
-  testWidgets('a liked song offers to unlike', (t) async {
-    api = _FakeApi();
-    await t.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (c) => TextButton(
-            onPressed: () =>
-                showTrackMenu(c, track: _t('z', liked: true), api: api),
-            child: const Text('open'),
-          ),
-        ),
-      ),
+  Future<void> rightClick(WidgetTester t, String title) async {
+    final mouse = await t.startGesture(
+      t.getCenter(find.text(title)),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
     );
-    await t.tap(find.text('open'));
+    await mouse.up();
     await t.pumpAndSettle();
-    expect(find.text('Unlike'), findsOneWidget);
-    expect(find.text('Like'), findsNothing);
-  });
+  }
 
   testWidgets('removing drops the row, then undo restores through the api', (
     t,
   ) async {
     await open(t);
-    await t.longPress(find.text('Song a'));
-    await t.pumpAndSettle();
+    await rightClick(t, 'Song a');
     await t.tap(find.text('Remove from list'));
     await t.pumpAndSettle();
 
@@ -181,14 +157,7 @@ void main() {
 
   testWidgets('a right click opens a popup menu at the pointer', (t) async {
     await open(t);
-    final at = t.getCenter(find.text('Song b'));
-    final mouse = await t.startGesture(
-      at,
-      kind: PointerDeviceKind.mouse,
-      buttons: kSecondaryMouseButton,
-    );
-    await mouse.up();
-    await t.pumpAndSettle();
+    await rightClick(t, 'Song b');
 
     expect(played, isEmpty);
     expect(find.byType(PopupMenuItem<TrackAction>), findsNWidgets(6));

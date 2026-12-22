@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
-import '../l10n.dart';
 import '../theme.dart';
+import '../widgets/night_page.dart';
 import '../widgets/motion.dart';
 import 'make_draft.dart';
 import 'theme_art.dart';
@@ -17,28 +17,10 @@ class MakeLabel extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     text,
     style: const TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w700,
-      color: Palette.secondary,
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      color: Night.text,
     ),
-  );
-}
-
-/// 글을 적는 흰 종이입니다.
-class MakeCard extends StatelessWidget {
-  const MakeCard({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Palette.surface,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: Palette.line),
-    ),
-    child: child,
   );
 }
 
@@ -63,197 +45,128 @@ class MakeField extends StatelessWidget {
     minLines: minLines,
     maxLines: maxLines,
     maxLength: maxLength,
-    // 폰 브라우저가 입력칸을 누를 때 확대하지 않도록 글자를 16 으로 둡니다.
-    style: const TextStyle(fontSize: 16, height: 1.5),
-    cursorColor: Palette.ink,
+    // 폰 브라우저가 입력칸을 누를 때 확대하지 않도록 글자를 16 보다 크게 둡니다.
+    style: const TextStyle(fontSize: 17, height: 1.5, color: Night.text),
+    cursorColor: Palette.butter,
     decoration: InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Palette.faint),
+      hintStyle: const TextStyle(color: Night.dim),
       hintMaxLines: 3,
       counterText: '',
-      border: InputBorder.none,
-      contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      filled: true,
+      fillColor: Night.raised,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Palette.butter, width: 2),
+      ),
+      contentPadding: const EdgeInsets.all(16),
     ),
   );
 }
 
-/// 테마 재킷을 옆으로 늘어놓습니다. 고른 재킷에는 노란 테두리와 체크가 붙습니다.
-class ThemeRail extends StatelessWidget {
-  const ThemeRail({
+/// 테마 사진을 작게 늘어놓은 띠입니다. 고른 것만 또렷하고 나머지는 가라앉습니다.
+class ThemeStrip extends StatefulWidget {
+  const ThemeStrip({
     super.key,
     required this.themes,
     required this.picked,
     required this.onPick,
   });
 
-  static const _side = 116.0;
-
   final List<MakeTheme> themes;
   final String picked;
   final ValueChanged<MakeTheme> onPick;
 
   @override
+  State<ThemeStrip> createState() => _ThemeStripState();
+}
+
+class _ThemeStripState extends State<ThemeStrip> {
+  static const _side = 68.0, _gap = 8.0;
+
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(ThemeStrip old) {
+    super.didUpdateWidget(old);
+    if (old.picked != widget.picked) _follow();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// 고른 사진이 띠 가운데로 오게 합니다.
+  void _follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final i = widget.themes.indexWhere((t) => t.id == widget.picked);
+    if (!mounted || i < 0 || !_scroll.hasClients) return;
+    final at = _scroll.position;
+    final to = (i * (_side + _gap) + 20 + _side / 2 - at.viewportDimension / 2)
+        .clamp(0.0, at.maxScrollExtent);
+    reducedMotion(context)
+        ? _scroll.jumpTo(to)
+        : _scroll.animateTo(
+            to,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+          );
+  });
+
+  @override
   Widget build(BuildContext context) => SingleChildScrollView(
+    controller: _scroll,
     scrollDirection: Axis.horizontal,
     physics: const ClampingScrollPhysics(),
     padding: const EdgeInsets.symmetric(horizontal: 20),
     child: Row(
       children: [
-        for (final (i, t) in themes.indexed)
+        for (final (i, t) in widget.themes.indexed)
           Padding(
-            padding: EdgeInsets.only(left: i == 0 ? 0 : 10),
-            child: Semantics(
-              button: true,
-              selected: picked == t.id,
-              child: Pressable(
-                key: Key('make-theme-${t.id}'),
-                scale: .95,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onPick(t);
-                },
-                child: _sleeve(context, t, picked == t.id),
-              ),
-            ),
+            padding: EdgeInsets.only(left: i == 0 ? 0 : _gap),
+            child: _thumb(t, widget.picked == t.id),
           ),
       ],
     ),
   );
 
-  Widget _sleeve(BuildContext context, MakeTheme t, bool on) => Container(
-    width: _side,
-    height: _side,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
-    foregroundDecoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(12),
-      border: on ? Border.all(color: Palette.butter, width: 4) : null,
-    ),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        ThemeArt(id: t.id, size: _side),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.center,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x00000000), Color(0xBF000000)],
-            ),
+  Widget _thumb(MakeTheme t, bool on) => Semantics(
+    button: true,
+    selected: on,
+    label: t.name,
+    child: Pressable(
+      key: Key('make-theme-${t.id}'),
+      scale: .94,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        widget.onPick(t);
+      },
+      child: AnimatedOpacity(
+        duration: Duration(milliseconds: reducedMotion(context) ? 0 : 200),
+        opacity: on || widget.picked.isEmpty ? 1 : .5,
+        child: Container(
+          width: _side,
+          height: _side,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: on ? Border.all(color: Night.text, width: 3) : null,
           ),
+          child: ThemeArt(id: t.id, size: _side),
         ),
-        Positioned(
-          left: 11,
-          right: 8,
-          bottom: 9,
-          child: Text(
-            t.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-        ),
-        if (on)
-          const Positioned(
-            top: 9,
-            right: 9,
-            child: CircleAvatar(
-              radius: 11,
-              backgroundColor: Palette.butter,
-              child: Icon(Icons.check_rounded, size: 16, color: Palette.ink),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-/// 사진 위에 놓는 닫기 단추입니다.
-class SheetClose extends StatelessWidget {
-  const SheetClose({super.key});
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    key: const Key('make-close'),
-    tooltip: S.of(context).makeClose,
-    style: IconButton.styleFrom(
-      backgroundColor: const Color(0x5916161A),
-      minimumSize: const Size.square(44),
-    ),
-    onPressed: () => Navigator.of(context).maybePop(),
-    icon: const Icon(Icons.close_rounded, color: Colors.white),
-  );
-}
-
-/// 창 아래에 늘 보이는 만들기 단추입니다. 실패하면 바로 위에 까닭을 적습니다.
-class SheetFooter extends StatelessWidget {
-  const SheetFooter({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.busy = false,
-    this.error,
-  });
-
-  final String label;
-  final String? error;
-  final bool busy;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      12,
-      20,
-      12 + MediaQuery.paddingOf(context).bottom,
-    ),
-    decoration: const BoxDecoration(
-      color: Palette.ground,
-      border: Border(top: BorderSide(color: Palette.line)),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              error!,
-              style: const TextStyle(fontSize: 13, color: Palette.bad),
-            ),
-          ),
-        FilledButton(
-          key: const Key('make-send'),
-          style: FilledButton.styleFrom(
-            backgroundColor: Palette.butter,
-            foregroundColor: Palette.ink,
-            disabledBackgroundColor: Palette.sunk,
-            disabledForegroundColor: Palette.secondary,
-            minimumSize: const Size.fromHeight(56),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          onPressed: onPressed,
-          child: busy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: Palette.ink,
-                  ),
-                )
-              : Text(label),
-        ),
-      ],
+      ),
     ),
   );
 }
@@ -276,7 +189,7 @@ class VocalsPicker extends StatelessWidget {
     height: 52,
     padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
-      color: Palette.sunk,
+      color: Night.raised,
       borderRadius: BorderRadius.circular(26),
     ),
     child: Stack(
@@ -290,7 +203,7 @@ class VocalsPicker extends StatelessWidget {
             heightFactor: 1,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: Palette.surface,
+                color: Night.text,
                 borderRadius: BorderRadius.circular(22),
                 boxShadow: const [
                   BoxShadow(
@@ -332,9 +245,7 @@ class VocalsPicker extends StatelessWidget {
                                 fontWeight: v == value
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                color: v == value
-                                    ? Palette.ink
-                                    : Palette.secondary,
+                                color: v == value ? Palette.ink : Night.dim,
                               ),
                             ),
                           ),
@@ -383,14 +294,14 @@ class CountDot extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: on ? Palette.ink : Palette.sunk,
+              color: on ? Night.text : Night.raised,
             ),
             child: Text(
               '$count',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: on ? Palette.butter : Palette.secondary,
+                color: on ? Palette.ink : Night.dim,
               ),
             ),
           ),

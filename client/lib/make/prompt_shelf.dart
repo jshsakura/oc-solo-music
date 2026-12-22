@@ -5,6 +5,7 @@ import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/motion.dart';
+import '../widgets/night_page.dart';
 import 'make_draft.dart';
 import 'theme_art.dart';
 
@@ -45,7 +46,7 @@ class _SnippetBarState extends State<SnippetBar> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.only(left: 12),
+              padding: const EdgeInsets.only(left: 20),
               child: Row(
                 children: [
                   _Chip(
@@ -78,7 +79,7 @@ class _SnippetBarState extends State<SnippetBar> {
               icon: Icon(
                 editing ? Icons.check_rounded : Icons.edit_outlined,
                 size: 20,
-                color: Palette.secondary,
+                color: Night.dim,
               ),
             ),
         ],
@@ -131,17 +132,23 @@ class _Chip extends StatelessWidget {
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
-            color: on ? Palette.butter : Palette.ground,
+            color: on ? Palette.butter : Night.raised,
             borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 17, color: Palette.ink),
+                Icon(icon, size: 17, color: Night.text),
                 const SizedBox(width: 4),
               ],
-              Text(label, style: const TextStyle(fontSize: 14)),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: on ? Palette.ink : Night.text,
+                ),
+              ),
             ],
           ),
         ),
@@ -191,9 +198,8 @@ class RecentRail extends StatelessWidget {
     return Container(
       width: 284,
       decoration: BoxDecoration(
-        color: Palette.surface,
+        color: Night.raised,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Palette.line),
       ),
       child: Row(
         children: [
@@ -228,6 +234,7 @@ class RecentRail extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
+                                color: Night.text,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -236,8 +243,8 @@ class RecentRail extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 12.5,
-                                color: Palette.secondary,
+                                fontSize: 13,
+                                color: Night.dim,
                               ),
                             ),
                           ],
@@ -253,11 +260,7 @@ class RecentRail extends StatelessWidget {
             key: Key('recent-forget-${p.id}'),
             tooltip: s.makeForget,
             onPressed: () => onForget(p),
-            icon: const Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: Palette.faint,
-            ),
+            icon: const Icon(Icons.close_rounded, size: 18, color: Night.dim),
           ),
         ],
       ),
@@ -265,23 +268,20 @@ class RecentRail extends StatelessWidget {
   }
 }
 
-/// 새 스니펫을 받습니다. 설명에서 골라 둔 글이 있으면 [initial] 로 미리 채웁니다.
-Future<String?> askSnippet(BuildContext context, String initial) =>
-    showDialog<String>(
-      context: context,
-      builder: (_) => _SnippetDialog(initial: initial),
-    );
-
-class _SnippetDialog extends StatefulWidget {
-  const _SnippetDialog({required this.initial});
+/// 새 스니펫을 그 자리에서 적습니다. 설명에서 골라 둔 글이 있으면 [initial] 로 미리 채웁니다.
+class SnippetInput extends StatefulWidget {
+  const SnippetInput({super.key, required this.initial, required this.onSave});
 
   final String initial;
 
+  /// 적은 글을 줍니다. 비어 있으면 그만둔 것입니다.
+  final ValueChanged<String> onSave;
+
   @override
-  State<_SnippetDialog> createState() => _SnippetDialogState();
+  State<SnippetInput> createState() => _SnippetInputState();
 }
 
-class _SnippetDialogState extends State<_SnippetDialog> {
+class _SnippetInputState extends State<SnippetInput> {
   static const _max = 80;
 
   late final _text = TextEditingController(
@@ -294,52 +294,45 @@ class _SnippetDialogState extends State<_SnippetDialog> {
     super.dispose();
   }
 
-  void _save() => Navigator.of(context).pop(_text.text.trim());
+  void _save() => widget.onSave(_text.text.trim());
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    return AlertDialog(
-      backgroundColor: Palette.surface,
-      surfaceTintColor: Colors.transparent,
-      title: Text(
-        s.snippetAdd,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-      ),
-      content: TextField(
-        key: const Key('snippet-text'),
-        controller: _text,
-        autofocus: true,
-        maxLength: _max,
-        style: const TextStyle(fontSize: 16),
-        cursorColor: Palette.ink,
-        decoration: InputDecoration(
-          hintText: s.snippetHint,
-          hintStyle: const TextStyle(color: Palette.faint),
-          counterText: '',
-          focusedBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: Palette.ink, width: 2),
-          ),
-        ),
-        onSubmitted: (_) => _save(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            s.makeClose,
-            style: const TextStyle(color: Palette.secondary),
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            key: const Key('snippet-text'),
+            controller: _text,
+            autofocus: true,
+            maxLength: _max,
+            style: const TextStyle(fontSize: 16, color: Night.text),
+            cursorColor: Palette.butter,
+            decoration: InputDecoration(
+              hintText: s.snippetHint,
+              hintStyle: const TextStyle(color: Night.dim),
+              counterText: '',
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: Night.line),
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: Palette.butter, width: 2),
+              ),
+            ),
+            onSubmitted: (_) => _save(),
           ),
         ),
         TextButton(
           key: const Key('snippet-save'),
+          style: TextButton.styleFrom(
+            foregroundColor: Palette.butter,
+            minimumSize: const Size(56, 48),
+          ),
           onPressed: _save,
           child: Text(
             s.snippetSave,
-            style: const TextStyle(
-              color: Palette.ink,
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
       ],

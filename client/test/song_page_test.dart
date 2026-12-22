@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:solo/api.dart';
-import 'package:solo/widgets/track_info_sheet.dart'; // privacy-ok: 패키지 경로
+import 'package:solo/song/song_page.dart'; // privacy-ok: 패키지 경로
 
 const _track = Track(
   id: 'a',
@@ -40,22 +40,19 @@ void main() {
   });
 
   Future<void> open(WidgetTester t, Api api) async {
-    t.view.physicalSize = const Size(420, 900);
+    t.view.physicalSize = const Size(420, 1400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (c) => TextButton(
-              onPressed: () => showTrackInfo(c, track: _track, api: api),
-              child: const Text('open'),
-            ),
-          ),
+        home: SongPage(
+          api: api,
+          track: _track,
+          onLike: () async => true,
+          onShareChanged: () {},
         ),
       ),
     );
-    await t.tap(find.text('open'));
     await t.pumpAndSettle();
   }
 
@@ -80,9 +77,11 @@ void main() {
     expect(find.text('2:05'), findsOneWidget);
     expect(find.text('Open in Suno'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Copy').first);
     await t.tap(find.text('Copy').first);
     await t.pump();
     expect(find.text('Copied'), findsOneWidget);
+    await t.ensureVisible(find.text('Copy'));
     await t.tap(find.text('Copy'));
     await t.pump();
     expect(clipboard, ['dream pop, female vocals', '[Verse]\nhello']);
