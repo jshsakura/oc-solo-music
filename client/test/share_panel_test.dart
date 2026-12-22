@@ -12,9 +12,12 @@ class _ShareApi extends Api {
   Future<TrackInfo> info(String id) async => const TrackInfo();
 
   @override
-  Future<String> share(String id) async {
-    calls.add('share $id');
-    return 'https://solo.example.com/s/tok';
+  Future<ShareLink> share(String id, {int? days}) async {
+    calls.add('share $id $days');
+    return ShareLink(
+      url: 'https://solo.example.com/s/tok',
+      expires: DateTime.now().add(Duration(days: days ?? 3, minutes: 1)),
+    );
   }
 
   @override
@@ -61,7 +64,7 @@ void main() {
 
       await t.tap(find.byKey(const Key('share-off')));
       await t.pumpAndSettle();
-      expect(api.calls, ['share a', 'changed', 'unshare a', 'changed']);
+      expect(api.calls, ['share a 7', 'changed', 'unshare a', 'changed']);
       expect(find.byKey(const Key('share-on')), findsOneWidget);
     },
   );
@@ -69,5 +72,15 @@ void main() {
   testWidgets('a song already shared shows its link right away', (t) async {
     await open(t, shared: true);
     expect(find.byKey(const Key('share-copy')), findsOneWidget);
+    expect(find.textContaining('3d left'), findsOneWidget);
+  });
+
+  testWidgets('picking a length while shared moves the deadline', (t) async {
+    final api = await open(t, shared: true);
+    expect(api.calls, ['share a null']);
+    await t.tap(find.byKey(const Key('share-days-30')));
+    await t.pumpAndSettle();
+    expect(api.calls, ['share a null', 'share a 30', 'changed']);
+    expect(find.textContaining('30d left'), findsOneWidget);
   });
 }

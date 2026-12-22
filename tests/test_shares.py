@@ -1,8 +1,11 @@
 """공유 링크: 로그인 없이 그 한 곡만 들리고, 끄면 바로 닫힙니다."""
 
+import sqlite3
+import time
+
 import pytest
 
-from app import tags
+from app import shares, tags
 from tests.conftest import add_song, make_client
 from tests.test_auth import basic
 
@@ -70,3 +73,54 @@ def test_erasing_a_song_ends_its_link(c):
     assert c.get(link).status_code == 200
     assert c.delete("/api/tracks/one/file", headers=basic("pw")).status_code == 200
     assert c.get(link).status_code == 404
+
+
+def post(c, query=""):
+    return c.post(f"/api/share/one{query}", headers=basic("pw"))
+
+
+def days_left(c, query=""):
+    return round((post(c, query).json()["expires"] - time.time()) / shares.DAY, 2)
+
+
+def test_a_link_lasts_a_week_unless_another_length_is_picked(c):
+    link = share(c)
+    assert days_left(c) == 7
+    assert days_left(c, "?days=30") == 30
+    assert days_left(c) == 30, "opening the panel again must not move the deadline"
+    assert days_left(c, "?days=1") == 1
+    assert share(c) == link
+    assert post(c, "?days=3650").status_code == 422
+
+
+def test_an_expired_link_closes_and_never_comes_back(c, monkeypatch):
+    link = share(c)
+    real = time.time
+    monkeypatch.setattr(shares.time, "time", lambda: real() + 8 * shares.DAY)
+    page = c.get(link)
+    assert page.status_code == 404 and page.headers["content-type"].startswith("text/html")
+    assert c.get(f"{link}/audio").status_code == 404
+    assert not any(t["shared"] for t in c.get("/api/tracks", headers=basic("pw")).json())
+    assert share(c) != link and c.get(link).status_code == 404
+
+
+def test_open_links_are_listed_soonest_first_for_the_owner_only(c):
+    share(c, "one")
+    c.post("/api/share/two?days=1", headers=basic("pw"))
+    assert c.get("/api/shares").status_code == 401
+    listed = c.get("/api/shares", headers=basic("pw")).json()
+    assert [s["id"] for s in listed] == ["two", "one"]
+    assert c.get("/s/" + listed[0]["url"].rsplit("/", 1)[1]).status_code == 200
+    c.delete("/api/share/two", headers=basic("pw"))
+    c.delete("/api/tracks/one", headers=basic("pw"))
+    assert c.get("/api/shares", headers=basic("pw")).json() == []
+
+
+def test_a_link_made_before_deadlines_gets_a_week_from_now(lib):
+    db = sqlite3.connect(lib / "solo.db")
+    db.execute("CREATE TABLE shares (track_id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, created REAL NOT NULL)")
+    db.execute("INSERT INTO shares VALUES ('one', 'old', 1)")
+    db.commit()
+    db.close()
+    token, expires = shares.current(lib)["one"]
+    assert token == "old" and round((expires - time.time()) / shares.DAY, 2) == 7

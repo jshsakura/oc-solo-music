@@ -793,10 +793,19 @@ def api_restore(track_id: str) -> dict:
 
 
 @app.post("/api/share/{track_id}")
-def api_share(track_id: str, request: Request) -> dict:
-    """로그인 없이 이 곡 하나를 들을 수 있는 링크를 만듭니다."""
+def api_share(track_id: str, request: Request, days: Literal["1", "7", "30"] | None = None) -> dict:
+    """로그인 없이 이 곡 하나를 들을 수 있는 링크를 만듭니다. 이미 있으면 그 링크이고, days 를 주면 기한을 다시 셉니다."""
     find_track_file(track_id)
-    return {"url": f"{public_origin(request)}/s/{shares.share(LIB, track_id)}"}
+    token, expires = shares.share(LIB, track_id, int(days) if days else None)
+    return {"url": f"{public_origin(request)}/s/{token}", "expires": expires}
+
+
+@app.get("/api/shares")
+def api_shares(request: Request) -> list[dict]:
+    """지금 열려 있는 공유 링크를 모두 줍니다. 목록에서 뺀 곡은 링크도 열리지 않으므로 넣지 않습니다."""
+    titles = {t["id"]: t["title"] for t in list_tracks()}
+    return [{"id": track_id, "title": titles[track_id], "url": f"{public_origin(request)}/s/{token}", "expires": expires}
+            for track_id, (token, expires) in shares.current(LIB).items() if track_id in titles]
 
 
 @app.delete("/api/share/{track_id}")
@@ -820,7 +829,10 @@ SHARE_HEADERS = {
 
 @app.get("/s/{token}", include_in_schema=False)
 def share_page(token: str, request: Request) -> Response:
-    audio = shared_file(token)
+    try:
+        audio = shared_file(token)
+    except SoloError:
+        return Response(shares.render_closed(language(request)), 404, SHARE_HEADERS, "text/html; charset=utf-8")
     found = tags.read(audio)
     page = shares.render(
         genres=credits.genres(found.get(tags.GENRE, ""), 3),

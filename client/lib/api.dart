@@ -271,6 +271,35 @@ class Me {
   final String email;
 }
 
+/// 곡 하나를 로그인 없이 들을 수 있는 공유 링크입니다. 기한이 지나면 저절로 닫힙니다.
+class ShareLink {
+  const ShareLink({
+    required this.url,
+    required this.expires,
+    this.id = '',
+    this.title = '',
+  });
+
+  static ShareLink? parse(Object? j) => switch (j) {
+    {'url': final String url, 'expires': final num expires} => ShareLink(
+      url: url,
+      expires: DateTime.fromMillisecondsSinceEpoch((expires * 1000).round()),
+      id: j['id'] as String? ?? '',
+      title: j['title'] as String? ?? '',
+    ),
+    _ => null,
+  };
+
+  /// 고를 수 있는 기한(일)입니다. 서버의 shares.DAYS 와 같습니다.
+  static const days = [1, 7, 30];
+  static const defaultDays = 7;
+
+  final String url, id, title;
+  final DateTime expires;
+
+  Duration get left => expires.difference(DateTime.now());
+}
+
 /// QR 에 담을 짝짓기 주소와 그 만료 시각입니다.
 class PairOffer {
   const PairOffer({required this.uri, required this.expires});
@@ -552,15 +581,26 @@ class Api {
 
   Uri downloadUri(String id) => _at('/api/download/${Uri.encodeComponent(id)}');
 
-  /// 로그인 없이 이 곡을 들을 수 있는 주소입니다. 이미 공유한 곡이면 쓰던 주소를 줍니다.
-  Future<String> share(String id) async {
+  /// 로그인 없이 이 곡을 들을 수 있는 링크입니다. 이미 공유한 곡이면 쓰던 링크를 주고,
+  /// [days] 를 줄 때만 기한을 지금부터 다시 셉니다.
+  Future<ShareLink> share(String id, {int? days}) async {
     final body = await _json(
-      _client.post(_at('/api/share/${Uri.encodeComponent(id)}')),
+      _client.post(
+        _at(
+          '/api/share/${Uri.encodeComponent(id)}',
+        ).replace(queryParameters: {'days': ?days?.toString()}),
+      ),
       ApiFail.share,
     );
-    final url = body is Map ? body['url'] : null;
-    if (url is! String) throw ApiException(ApiFail.share);
-    return url;
+    return ShareLink.parse(body) ?? (throw ApiException(ApiFail.share));
+  }
+
+  /// 지금 열려 있는 공유 링크입니다. 먼저 닫히는 것이 앞에 옵니다.
+  Future<List<ShareLink>> shares() async {
+    final body = await _json(_client.get(_at('/api/shares')), ApiFail.share);
+    return body is List
+        ? body.map(ShareLink.parse).nonNulls.toList()
+        : const [];
   }
 
   Future<void> unshare(String id) => _json(

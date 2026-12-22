@@ -92,6 +92,9 @@ class Appear extends StatefulWidget {
 }
 
 class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
+  /// 효과가 끝나 겉을 벗겨도 안의 것이 새로 만들어지지 않고 그대로 옮겨 가게 합니다.
+  final _inside = GlobalKey();
+
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 620),
@@ -148,7 +151,7 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
               ),
             ),
           ),
-    child: widget.child,
+    child: KeyedSubtree(key: _inside, child: widget.child),
   );
 }
 
