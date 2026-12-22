@@ -16,6 +16,7 @@ class Track {
     required this.liked,
     this.hasLyrics = false,
     this.shared = false,
+    this.coverVersion = 0,
   });
 
   factory Track.fromJson(Map<String, dynamic> json) => Track(
@@ -28,6 +29,7 @@ class Track {
     liked: json['liked'] == true,
     hasLyrics: json['lyrics'] == true,
     shared: json['shared'] == true,
+    coverVersion: (json['cover_version'] as num?)?.toInt() ?? 0,
   );
 
   final String id;
@@ -44,6 +46,12 @@ class Track {
   /// 로그인 없이 들을 수 있는 링크가 켜져 있습니다.
   final bool shared;
 
+  /// 표지가 바뀌면 커지는 숫자입니다. 표지 주소에 붙여 오래 캐시된 옛 그림을 피합니다.
+  final int coverVersion;
+
+  /// 이 서버가 만든 곡이라 더 길게 잇거나 리믹스할 수 있습니다.
+  bool get isMade => source == 'ace';
+
   /// 표지가 없을 때 판 라벨에 크게 쓰는 첫 글자입니다.
   String get letter => title.isEmpty
       ? '?'
@@ -59,6 +67,7 @@ class Track {
     liked: value,
     hasLyrics: hasLyrics,
     shared: shared,
+    coverVersion: coverVersion,
   );
 }
 
@@ -116,6 +125,8 @@ class Job {
     this.hasCover = false,
     this.duration,
     this.prompt,
+    this.stage = MakeStep.writing,
+    this.heard = 0,
   });
 
   factory Job.fromJson(Map<String, dynamic> json) => Job(
@@ -135,6 +146,8 @@ class Job {
       final Map<String, dynamic> r => MakePrompt.fromJson(r),
       _ => null,
     },
+    stage: MakeStep.values.asNameMap()[json['stage']] ?? MakeStep.writing,
+    heard: ((json['heard'] as num?) ?? 0).toDouble(),
   );
 
   static const active = {'queued', 'recording', 'making'};
@@ -156,6 +169,25 @@ class Job {
   /// 곡을 부탁한 내용입니다. 내가 부탁한 곡에만 서버가 넣어 줍니다.
   final MakePrompt? prompt;
 
+  /// 곡을 만드는 일의 지금 단계입니다.
+  final MakeStep stage;
+
+  /// 여기까지(초) 만들어져 바로 들을 수 있습니다.
+  final double heard;
+
+  bool get canHear => status == 'making' && heard > 0;
+
+  /// 만드는 중인 곡을 재생 화면에 올릴 곡입니다. 다 만들어진 뒤의 곡과 id 가 같습니다.
+  Track get liveTrack => Track(
+    id: 'ace-$id',
+    title: title,
+    artist: 'Solo',
+    source: 'ace',
+    duration: duration ?? 0,
+    hasCover: hasCover,
+    liked: false,
+  );
+
   bool get isActive => active.contains(status);
   bool get isRunning => status == 'recording' || status == 'making';
 
@@ -163,6 +195,9 @@ class Job {
   bool get isMake => kind == 'make';
   String get label => title.isNotEmpty ? title : url;
 }
+
+/// 곡 만들기의 단계입니다. 이름은 서버가 보내는 값과 같습니다.
+enum MakeStep { writing, preparing, composing, sounding }
 
 /// 어떤 요청이 실패했는지입니다. 화면 문구는 [S.apiFail] 이 언어별로 만듭니다.
 enum ApiFail {
@@ -318,7 +353,13 @@ class Api {
   Uri _at(String path) => base.resolve(path);
 
   Uri audioUri(String id) => _at('/api/audio/${Uri.encodeComponent(id)}');
-  Uri coverUri(String id) => _at('/api/cover/${Uri.encodeComponent(id)}');
+  Uri coverUri(Track track) {
+    final uri = _at('/api/cover/${Uri.encodeComponent(track.id)}');
+    return track.coverVersion == 0
+        ? uri
+        : uri.replace(queryParameters: {'v': '${track.coverVersion}'});
+  }
+
   Uri jobCoverUri(String id) =>
       _at('/api/jobs/${Uri.encodeComponent(id)}/cover');
   Uri get apkUri => _at('/solo.apk');
@@ -363,6 +404,7 @@ class Api {
     int count = 1,
     String lyrics = '',
     bool? instrumental,
+    int seconds = 0,
   }) => _json(
     _client.post(
       _at('/api/make'),
@@ -373,10 +415,37 @@ class Api {
         'count': count,
         'lyrics': lyrics,
         'instrumental': ?instrumental,
+        if (seconds > 0) 'duration': seconds,
       }),
     ),
     ApiFail.make,
   );
+
+  /// 만들어 둔 곡을 [seconds] 초까지 더 길게 잇습니다. 원래 곡은 그대로 둡니다.
+  Future<void> extend(String id, int seconds) =>
+      _remake({'mode': 'extend', 'origin': id, 'duration': seconds});
+
+  /// 만들어 둔 곡의 가락과 가사를 두고 소리를 바꿔 새 곡을 만듭니다.
+  Future<void> remix(String id, {String idea = '', String theme = ''}) =>
+      _remake({'mode': 'remix', 'origin': id, 'idea': idea, 'theme': theme});
+
+  Future<void> _remake(Map<String, Object> body) => _json(
+    _client.post(
+      _at('/api/make'),
+      headers: _jsonHeaders,
+      body: jsonEncode(body),
+    ),
+    ApiFail.make,
+  );
+
+  /// 만들기 창을 열 때 음악 모델을 미리 올려 달라고 합니다. 안 되어도 만들기는 그대로 됩니다.
+  Future<void> warmUp() async {
+    try {
+      await _client.post(_at('/api/make/warm'));
+    } on Exception {
+      return;
+    }
+  }
 
   /// 곡 만들기 테마입니다. 못 받으면 테마 없이 곡 설명만으로 만듭니다.
   Future<List<MakeTheme>> themes() async {
@@ -673,6 +742,7 @@ class MakePrompt {
     this.lyrics = '',
     this.theme = '',
     this.instrumental = false,
+    this.seconds = 0,
   });
 
   factory MakePrompt.fromJson(Map<String, dynamic> j) => MakePrompt(
@@ -681,16 +751,21 @@ class MakePrompt {
     lyrics: j['lyrics'] as String? ?? '',
     theme: j['theme'] as String? ?? '',
     instrumental: j['instrumental'] == true,
+    seconds: (j['duration'] as num?)?.round() ?? 0,
   );
 
   final String id, idea, lyrics, theme;
   final bool instrumental;
+
+  /// 곡 길이(초)입니다. 0 이면 알아서 정합니다.
+  final int seconds;
 
   Map<String, Object> toJson() => {
     'idea': idea,
     'lyrics': lyrics,
     'theme': theme,
     'instrumental': instrumental,
+    'duration': seconds,
   };
 }
 

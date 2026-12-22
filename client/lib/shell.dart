@@ -8,6 +8,7 @@ import 'connect/connect_screen.dart';
 import 'home/home_screen.dart';
 import 'l10n.dart';
 import 'library_screen.dart';
+import 'make/remake_sheet.dart';
 import 'player/player_screen.dart';
 import 'player_controller.dart';
 import 'theme.dart';
@@ -120,6 +121,25 @@ class _ShellState extends State<Shell> {
       ..showSnackBar(SnackBar(content: Text(S.of(context).describe(e))));
   }
 
+  /// 대기열에 넣었으면 진행을 볼 수 있게 추가 탭으로 옮깁니다.
+  Future<void> _remake(Track t, Remake kind) async {
+    final queued = await showRemakeSheet(
+      context,
+      api: widget.api,
+      track: t,
+      kind: kind,
+    );
+    if (queued != true || !mounted) return;
+    setState(() => _tab = AppTab.add);
+    await _jobs.refresh();
+  }
+
+  /// 만드는 중인 곡을 앞부분부터 듣습니다. 끝나면 보관함의 곡으로 이어집니다.
+  Future<void> _hear(Job job) async {
+    setState(() => _tab = AppTab.player);
+    await _ctl.load([job.liveTrack, ..._tracks], play: true);
+  }
+
   Future<void> _playTrack(Track t) async {
     final i = _tracks.indexWhere((x) => x.id == t.id);
     if (i < 0) return;
@@ -156,6 +176,10 @@ class _ShellState extends State<Shell> {
               ],
             );
           }
+        case TrackAction.extend:
+          await _remake(t, Remake.extend);
+        case TrackAction.remix:
+          await _remake(t, Remake.remix);
         case TrackAction.share:
           await showShareSheet(context, track: t, api: widget.api);
           await _load();
@@ -226,7 +250,12 @@ class _ShellState extends State<Shell> {
         await _ctl.load(list, start: i, play: true);
       },
     ),
-    AppTab.add => AddScreen(api: widget.api, watch: _jobs, opened: _addOpened),
+    AppTab.add => AddScreen(
+      api: widget.api,
+      watch: _jobs,
+      opened: _addOpened,
+      onHear: _hear,
+    ),
     AppTab.connect => ConnectScreen(
       api: widget.api,
       onChangeServer: widget.onChangeServer,

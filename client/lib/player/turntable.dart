@@ -741,7 +741,7 @@ class _Disc extends StatelessWidget {
               ? const ColoredBox(color: Palette.butter)
               : t.hasCover
               ? CoverImage(
-                  url: api.coverUri(t.id).toString(),
+                  url: api.coverUri(t).toString(),
                   headers: api.headers,
                   fallback: _Letter(t),
                   // 도는 판 위라 빛줄기 대신 슬리브 색을 깔아 두고 표지가 그 위로 떠오릅니다.
