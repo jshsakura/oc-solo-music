@@ -81,7 +81,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.ctl,
+      // 다른 탭에 가려진 동안은 재생 위치가 바뀌어도 다시 그리지 않습니다. 돌아오면 바로 이어집니다.
+      listenable: TickerMode.valuesOf(context).enabled ? widget.ctl : asleep,
       builder: (context, _) {
         final c = widget.ctl;
         final track = c.current;

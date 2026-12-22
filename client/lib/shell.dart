@@ -243,21 +243,23 @@ class _ShellState extends State<Shell> {
 
   Widget _screen(AppTab tab) => switch (tab) {
     AppTab.player => PlayerScreen(ctl: _ctl, loading: _loading, onInfo: _song),
-    AppTab.library => ListenableBuilder(
-      listenable: _ctl,
-      builder: (_, _) => LibraryScreen(
-        api: widget.api,
-        tracks: _tracks,
-        loading: _loading,
-        error: _error == null ? null : S.of(context).describe(_error!),
-        onRetry: _load,
-        currentId: _ctl.current?.id,
-        playing: _ctl.playing,
-        onMenu: _menu,
-        onPlay: (list, i) async {
-          _go(AppTab.player);
-          await _ctl.load(list, start: i, play: true);
-        },
+    AppTab.library => Builder(
+      builder: (context) => ListenableBuilder(
+        listenable: TickerMode.valuesOf(context).enabled ? _ctl : asleep,
+        builder: (_, _) => LibraryScreen(
+          api: widget.api,
+          tracks: _tracks,
+          loading: _loading,
+          error: _error == null ? null : S.of(context).describe(_error!),
+          onRetry: _load,
+          currentId: _ctl.current?.id,
+          playing: _ctl.playing,
+          onMenu: _menu,
+          onPlay: (list, i) async {
+            _go(AppTab.player);
+            await _ctl.load(list, start: i, play: true);
+          },
+        ),
       ),
     ),
     AppTab.home => HomeScreen(

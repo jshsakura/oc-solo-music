@@ -11,13 +11,17 @@ class Sleeve extends StatelessWidget {
     required this.track,
     required this.api,
     this.size = 60,
-    this.radius = 7,
+    this.radius = 8,
+    this.shadow = true,
   });
 
   final Track track;
   final Api api;
   final double size;
   final double radius;
+
+  /// 기울여 세운 판에는 끕니다. 원근으로 기운 흐림은 매 프레임 새로 계산해야 해서 아주 느립니다.
+  final bool shadow;
 
   @override
   Widget build(BuildContext context) {
@@ -26,12 +30,13 @@ class Sleeve extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
+        boxShadow: [
+          if (shadow)
+            const BoxShadow(
+              color: Color(0x66000000),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
         ],
       ),
       clipBehavior: Clip.antiAlias,

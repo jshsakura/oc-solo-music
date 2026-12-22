@@ -13,6 +13,7 @@ class Baked extends StatelessWidget {
     required this.painter,
     required this.size,
     this.pad = 0,
+    this.opacity = 1,
   });
 
   final CustomPainter painter;
@@ -20,6 +21,7 @@ class Baked extends StatelessWidget {
 
   /// 그림자처럼 자리 바깥으로 번지는 폭입니다.
   final double pad;
+  final double opacity;
 
   static const _sharpest = 3.0;
 
@@ -50,23 +52,27 @@ class Baked extends StatelessWidget {
     painter: _Photo(
       _photo(min(_sharpest, MediaQuery.devicePixelRatioOf(context) * _grown)),
       pad,
+      opacity,
     ),
   );
 }
 
 class _Photo extends CustomPainter {
-  const _Photo(this.image, this.pad);
+  const _Photo(this.image, this.pad, this.opacity);
   final ui.Image image;
-  final double pad;
+  final double pad, opacity;
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawImageRect(
     image,
     Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
     (Offset.zero & size).inflate(pad),
-    Paint()..filterQuality = FilterQuality.medium,
+    Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Color.fromRGBO(0, 0, 0, opacity),
   );
 
   @override
-  bool shouldRepaint(_Photo old) => old.image != image || old.pad != pad;
+  bool shouldRepaint(_Photo old) =>
+      old.image != image || old.pad != pad || old.opacity != opacity;
 }
