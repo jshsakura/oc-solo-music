@@ -13,6 +13,7 @@ import shutil
 import signal
 import sqlite3
 import sys
+import tempfile
 import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -25,8 +26,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
-from . import auth, cover_art, groove, library, live, maker, messages, prompts, shares, suno_record, tags, themes, upload
+from . import auth, cover_art, credits, groove, library, live, maker, messages, prompts, shares, suno_record, tags, themes, upload
 from .messages import msg
 from .serving import ranged_file
 
@@ -208,7 +210,8 @@ async def make_song(job: dict) -> None:
     if cover is None and rendered.cover:
         cover = await asyncio.to_thread(upload.to_jpeg, rendered.cover)
     info = {tags.TITLE: song.title, tags.ARTIST: "Solo", tags.GENRE: song.caption,
-            tags.LYRICS: song.lyrics, tags.SOURCE: "ace", tags.DURATION: f"{rendered.duration:.1f}"}
+            tags.LYRICS: song.lyrics, tags.SOURCE: "ace", tags.DURATION: f"{rendered.duration:.1f}",
+            tags.YEAR: time.strftime("%Y"), tags.BPM: str(rendered.bpm or ""), tags.KEY: rendered.key}
     if (theme := themes.BY_ID.get(request.get("theme", ""))) is not None:
         info[tags.ALBUM] = theme.name("ko")  # 같은 테마의 곡이 한 앨범으로 묶입니다
     library.save(LIB, track_id, info, cover)
@@ -443,13 +446,16 @@ _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
 
 @app.get("/api/download/{track_id}")
 def api_download(track_id: str):
-    """곡 파일을 기기에 저장합니다. 파일 이름은 "아티스트 - 제목" 입니다."""
+    """곡 파일을 기기에 저장합니다. 파일 이름은 "아티스트 - 제목" 이고, 앨범과 장르, 표지를 채운 사본을 줍니다."""
     audio = find_track_file(track_id)
     with library.connect(LIB) as db:
         row = db.execute("SELECT title, artist FROM tracks WHERE id=?", (track_id,)).fetchone()
     title, artist = (row["title"], row["artist"]) if row else (track_id, "")
     name = " ".join(_UNSAFE_NAME.sub(" ", f"{artist} - {title}" if artist else title).split())[:150] or track_id
-    return FileResponse(audio, filename=name + audio.suffix,
+    fd, copy = tempfile.mkstemp(prefix="solo-", suffix=audio.suffix)
+    os.close(fd)
+    credits.dress(audio, Path(copy), audio.with_suffix(".jpg"))
+    return FileResponse(copy, filename=name + audio.suffix, background=BackgroundTask(os.unlink, copy),
                         media_type="audio/mp4" if audio.suffix == ".m4a" else "audio/mpeg")
 
 
@@ -493,11 +499,14 @@ _INFO_FIELDS = {
 @app.get("/api/info/{track_id}")
 def api_info(track_id: str):
     """곡 정보 화면에 띄울 내용입니다. 정본인 파일 태그에서 바로 읽습니다."""
-    found = tags.read(find_track_file(track_id))
+    audio = find_track_file(track_id)
+    found = tags.read(audio)
     info = {name: found.get(key, "") for name, key in _INFO_FIELDS.items()}
     info["duration"] = tags.number(found.get(tags.DURATION))
     info["added"] = int(tags.number(found.get(tags.ADDED)))
-    return info
+    info["genres"] = credits.genres(found.get(tags.GENRE, ""))
+    info["bpm"], info["key"] = credits.bpm(found), credits.key(found)
+    return info | credits.sound(audio)
 
 
 @app.get("/api/cover/{track_id}")
@@ -801,6 +810,7 @@ def share_page(token: str, request: Request) -> Response:
     audio = shared_file(token)
     found = tags.read(audio)
     page = shares.render(
+        genres=credits.genres(found.get(tags.GENRE, ""), 3),
         lang=language(request), title=found.get(tags.TITLE) or "Solo", artist=found.get(tags.ARTIST, ""),
         seconds=tags.number(found.get(tags.DURATION)), base=f"/s/{token}", origin=public_origin(request),
         cover=audio.with_suffix(".jpg").exists())

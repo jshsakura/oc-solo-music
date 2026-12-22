@@ -1,11 +1,13 @@
 {
     "name": "Solo",
     "short_name": "Solo",
+    "id": "/",
+    "categories": ["music", "entertainment"],
     "start_url": ".",
     "display": "standalone",
     "background_color": "#f2f1ee",
     "theme_color": "#f2f1ee",
-    "description": "Record your own Suno songs, upload your own song files, and spin them on a turntable.",
+    "description": "Your own record shelf. Make songs, add your own, and spin them on a turntable.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

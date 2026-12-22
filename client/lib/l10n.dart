@@ -118,6 +118,12 @@ abstract class S {
   String get infoYear;
   String get infoLength;
   String get infoAdded;
+  String get showLess;
+  String get showMore;
+  String get infoKey;
+  String get infoTempo;
+  String get infoSize;
+  String get infoQuality;
   String get infoModel;
   String get infoOpenSuno;
   String get infoNothing;
@@ -131,6 +137,8 @@ abstract class S {
 
   // 추가
   String get history;
+  String get pageNext;
+  String get pagePrevious;
   String get inputHint;
   String get submit;
   String queued(int n);
@@ -443,6 +451,18 @@ class _Ko extends S {
   @override
   String get infoAdded => '추가한 날';
   @override
+  String get showLess => '접기';
+  @override
+  String get showMore => '더 보기';
+  @override
+  String get infoKey => '조';
+  @override
+  String get infoTempo => '빠르기';
+  @override
+  String get infoSize => '크기';
+  @override
+  String get infoQuality => '음질';
+  @override
   String get infoModel => '수노 모델';
   @override
   String get infoOpenSuno => '수노에서 엽니다';
@@ -464,6 +484,10 @@ class _Ko extends S {
   String get timerOff => '타이머를 껐습니다';
   @override
   String get history => '작업 기록';
+  @override
+  String get pageNext => '다음 쪽';
+  @override
+  String get pagePrevious => '이전 쪽';
   @override
   String get inputHint => '내가 만든 수노 곡 주소';
   @override
@@ -922,6 +946,18 @@ class _En extends S {
   @override
   String get infoAdded => 'Added';
   @override
+  String get showLess => 'Show less';
+  @override
+  String get showMore => 'Show more';
+  @override
+  String get infoKey => 'Key';
+  @override
+  String get infoTempo => 'Tempo';
+  @override
+  String get infoSize => 'Size';
+  @override
+  String get infoQuality => 'Quality';
+  @override
   String get infoModel => 'Suno model';
   @override
   String get infoOpenSuno => 'Open in Suno';
@@ -943,6 +979,10 @@ class _En extends S {
   String get timerOff => 'Timer off';
   @override
   String get history => 'History';
+  @override
+  String get pageNext => 'Next page';
+  @override
+  String get pagePrevious => 'Previous page';
   @override
   String get inputHint => 'Link to a Suno song you made';
   @override
@@ -1401,6 +1441,18 @@ class _Ja extends S {
   @override
   String get infoAdded => '追加した日';
   @override
+  String get showLess => '閉じる';
+  @override
+  String get showMore => 'もっと見る';
+  @override
+  String get infoKey => 'キー';
+  @override
+  String get infoTempo => 'テンポ';
+  @override
+  String get infoSize => 'サイズ';
+  @override
+  String get infoQuality => '音質';
+  @override
   String get infoModel => 'Suno モデル';
   @override
   String get infoOpenSuno => 'Suno で開きます';
@@ -1422,6 +1474,10 @@ class _Ja extends S {
   String get timerOff => 'タイマーをオフにしました';
   @override
   String get history => '履歴';
+  @override
+  String get pageNext => '次のページ';
+  @override
+  String get pagePrevious => '前のページ';
   @override
   String get inputHint => '自分で作った Suno の曲のリンク';
   @override

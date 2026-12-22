@@ -83,10 +83,18 @@ class TrackInfo {
     this.added = 0,
     this.sunoUrl = '',
     this.sunoModel = '',
+    this.genres = const [],
+    this.bpm = 0,
+    this.key = '',
+    this.format = '',
+    this.bitrate = 0,
+    this.sampleRate = 0,
+    this.size = 0,
   });
 
   factory TrackInfo.fromJson(Map<String, dynamic> json) {
     String text(String key) => (json[key] as String?) ?? '';
+    int whole(String key) => ((json[key] as num?) ?? 0).round();
     return TrackInfo(
       genre: text('genre'),
       album: text('album'),
@@ -96,6 +104,13 @@ class TrackInfo {
       added: ((json['added'] as num?) ?? 0).toInt(),
       sunoUrl: text('suno_url'),
       sunoModel: text('suno_model'),
+      genres: [...?(json['genres'] as List?)?.cast<String>()],
+      bpm: whole('bpm'),
+      key: text('key'),
+      format: text('format'),
+      bitrate: whole('bitrate'),
+      sampleRate: whole('sample_rate'),
+      size: whole('size'),
     );
   }
 
@@ -109,6 +124,25 @@ class TrackInfo {
   final int added;
   final String sunoUrl;
   final String sunoModel;
+
+  /// 긴 스타일 글에서 서버가 뽑은 짧은 장르 이름입니다.
+  final List<String> genres;
+
+  /// 빠르기와 조입니다. 모르면 0 과 빈 글입니다.
+  final int bpm;
+  final String key;
+
+  /// 파일의 형식, 음질(kbps, Hz), 크기(바이트)입니다.
+  final String format;
+  final int bitrate, sampleRate, size;
+
+  /// "MP3 · 320 kbps · 48 kHz" 꼴입니다.
+  String get quality => [
+    if (format.isNotEmpty) format,
+    if (bitrate > 0) '$bitrate kbps',
+    if (sampleRate > 0)
+      '${(sampleRate / 1000).toStringAsFixed(sampleRate % 1000 == 0 ? 0 : 1)} kHz',
+  ].join(' · ');
 }
 
 /// 녹음이나 받기 작업 하나입니다. 서버 `/api/jobs` 의 모양입니다.

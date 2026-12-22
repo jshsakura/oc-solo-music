@@ -28,7 +28,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import live
+from . import live, tags
 
 GLM_URL = os.environ.get("SOLO_GLM_URL", "https://api.z.ai/api/coding/paas/v4/chat/completions")
 GLM_MODEL = os.environ.get("SOLO_GLM_MODEL", "glm-5.3")
@@ -260,6 +260,8 @@ class Rendered:
     mp3: bytes
     cover: bytes | None
     duration: float
+    bpm: int = 0
+    key: str = ""
 
 
 @dataclass(frozen=True)
@@ -404,6 +406,7 @@ class Ace:
     def _follow(self, session: str, duration: float | None, on_progress: Callable[[float, float], None],
                 tape: live.LiveMp3 | None, clock: Callable[[], float]) -> Rendered:
         seen, planned, heard, status = 0, duration or 0.0, 0.0, "running"
+        plan: dict = {}
         deadline = clock() + RENDER_SECONDS
         while status not in DONE:
             if clock() > deadline:
@@ -412,7 +415,8 @@ class Ace:
             for event in page.get("events", []):
                 seen = max(seen, event.get("seq", seen))
                 if event.get("event") == "metadata":
-                    planned = float((event.get("metadata") or {}).get("duration") or planned)
+                    plan = event.get("metadata") or {}
+                    planned = float(plan.get("duration") or planned)
                 elif event.get("event") == "audio":
                     end = event.get("end", 0)
                     heard = end / event.get("sample_rate", live.SAMPLE_RATE)
@@ -437,7 +441,7 @@ class Ace:
                 cover = reply.read() if reply.headers.get_content_maintype() == "image" else None
         except (urllib.error.URLError, TimeoutError):
             cover = None
-        return Rendered(mp3, cover, heard or planned)
+        return Rendered(mp3, cover, heard or planned, int(tags.number(str(plan.get("bpm") or 0))), str(plan.get("keyscale") or ""))
 
     def stop(self, grace: float = 60) -> None:
         """ACE 에 끄라고 하고, grace 초 안에 안 꺼지면 일꾼까지 강제로 끕니다."""
