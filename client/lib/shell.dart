@@ -308,6 +308,8 @@ class _ShellState extends State<Shell> {
     ),
     AppTab.connect => ConnectScreen(
       api: widget.api,
+      songs: _tracks.length,
+      onShareChanged: _load,
       onChangeServer: widget.onChangeServer,
     ),
   };

@@ -107,6 +107,14 @@ abstract class S {
   String get shareOn;
   String get shareCopy;
   String get shareOff;
+  String get shareLasts;
+  String shareDays(int n);
+  String shareLeft(Duration d);
+  String get sharesTitle;
+  String get sharesNone;
+  String get serverOk;
+  String get serverOff;
+  String serverSongs(int n);
   String get shareFailed;
   String get menuUnlike;
   String get menuRemove;
@@ -231,7 +239,6 @@ abstract class S {
   String get serverConnect;
   String get serverBadAddress;
   String get serverWrongPassword;
-  String get serverNow;
   String get serverChange;
   String get androidApp;
   String get androidAppNote;
@@ -254,7 +261,6 @@ abstract class S {
   String get cancel;
   String get accountTitle;
   String get justNow;
-  String get serverSection;
   String get appSection;
   String pairExpiresIn(int secs);
   String pairDone(String name);
@@ -423,7 +429,7 @@ class _Ko extends S {
   String get menuShare => '공유';
   @override
   String get shareNote =>
-      '링크를 아는 사람은 로그인 없이 이 곡을 들을 수 있습니다. 다른 곡과 보관함은 보이지 않습니다';
+      '링크를 아는 사람은 로그인 없이 이 곡을 들을 수 있습니다. 다른 곡과 보관함은 보이지 않고, 기한이 지나면 저절로 닫힙니다';
   @override
   String get shareOnNote => '공유 중입니다. 링크를 아는 사람은 누구나 이 곡을 들을 수 있습니다';
   @override
@@ -432,6 +438,26 @@ class _Ko extends S {
   String get shareCopy => '링크 복사';
   @override
   String get shareOff => '공유 끄기';
+  @override
+  String get shareLasts => '링크를 열어 둘 기간';
+  @override
+  String shareDays(int n) => '$n일';
+  @override
+  String shareLeft(Duration d) => d.inHours >= 24
+      ? '${(d.inHours / 24).round()}일 남음'
+      : d.inHours >= 1
+      ? '${d.inHours}시간 남음'
+      : '곧 닫힘';
+  @override
+  String get sharesTitle => '공유 중인 곡';
+  @override
+  String get sharesNone => '지금 공개된 곡이 없습니다';
+  @override
+  String get serverOk => '서버에 연결되어 있습니다';
+  @override
+  String get serverOff => '서버에 연결하지 못했습니다';
+  @override
+  String serverSongs(int n) => '보관함 $n곡';
   @override
   String get shareFailed => '공유를 바꾸지 못했습니다';
   @override
@@ -676,8 +702,6 @@ class _Ko extends S {
   @override
   String get serverWrongPassword => '비밀번호가 맞지 않습니다';
   @override
-  String get serverNow => '연결된 서버';
-  @override
   String get serverChange => '서버 바꾸기';
   @override
   String get androidApp => '안드로이드 앱';
@@ -723,8 +747,6 @@ class _Ko extends S {
   @override
   @override
   String get justNow => '방금';
-  @override
-  String get serverSection => '서버';
   @override
   String get appSection => '앱';
   @override
@@ -925,7 +947,7 @@ class _En extends S {
   String get menuShare => 'Share';
   @override
   String get shareNote =>
-      'Anyone with the link can play this song without signing in. Your other songs stay private';
+      'Anyone with the link can play this song without signing in. Your other songs stay private, and the link closes by itself when time is up';
   @override
   String get shareOnNote =>
       'Sharing is on. Anyone with the link can play this song';
@@ -935,6 +957,26 @@ class _En extends S {
   String get shareCopy => 'Copy link';
   @override
   String get shareOff => 'Stop sharing';
+  @override
+  String get shareLasts => 'How long the link works';
+  @override
+  String shareDays(int n) => n == 1 ? '1 day' : '$n days';
+  @override
+  String shareLeft(Duration d) => d.inHours >= 24
+      ? '${(d.inHours / 24).round()}d left'
+      : d.inHours >= 1
+      ? '${d.inHours}h left'
+      : 'closing soon';
+  @override
+  String get sharesTitle => 'Shared songs';
+  @override
+  String get sharesNone => 'Nothing is shared right now';
+  @override
+  String get serverOk => 'Connected to your server';
+  @override
+  String get serverOff => 'Could not reach your server';
+  @override
+  String serverSongs(int n) => n == 1 ? '1 song' : '$n songs';
   @override
   String get shareFailed => 'Could not change sharing';
   @override
@@ -1190,8 +1232,6 @@ class _En extends S {
   @override
   String get serverWrongPassword => 'Wrong password';
   @override
-  String get serverNow => 'Connected server';
-  @override
   String get serverChange => 'Change server';
   @override
   String get androidApp => 'Android app';
@@ -1239,8 +1279,6 @@ class _En extends S {
   @override
   @override
   String get justNow => 'just now';
-  @override
-  String get serverSection => 'Server';
   @override
   String get appSection => 'App';
   @override
@@ -1430,7 +1468,7 @@ class _Ja extends S {
   @override
   String get menuShare => '共有';
   @override
-  String get shareNote => 'リンクを知っている人は、ログインせずにこの曲を聴けます。ほかの曲は見えません';
+  String get shareNote => 'リンクを知っている人は、ログインせずにこの曲を聴けます。ほかの曲は見えず、期限が過ぎると自動で閉じます';
   @override
   String get shareOnNote => '共有中です。リンクを知っている人は誰でもこの曲を聴けます';
   @override
@@ -1439,6 +1477,26 @@ class _Ja extends S {
   String get shareCopy => 'リンクをコピー';
   @override
   String get shareOff => '共有をやめる';
+  @override
+  String get shareLasts => 'リンクの有効期間';
+  @override
+  String shareDays(int n) => '$n 日';
+  @override
+  String shareLeft(Duration d) => d.inHours >= 24
+      ? '残り ${(d.inHours / 24).round()} 日'
+      : d.inHours >= 1
+      ? '残り ${d.inHours} 時間'
+      : 'まもなく終了';
+  @override
+  String get sharesTitle => '共有中の曲';
+  @override
+  String get sharesNone => '公開中の曲はありません';
+  @override
+  String get serverOk => 'サーバーに接続しています';
+  @override
+  String get serverOff => 'サーバーに接続できませんでした';
+  @override
+  String serverSongs(int n) => 'ライブラリ $n 曲';
   @override
   String get shareFailed => '共有を変更できませんでした';
   @override
@@ -1683,8 +1741,6 @@ class _Ja extends S {
   @override
   String get serverWrongPassword => 'パスワードが違います';
   @override
-  String get serverNow => '接続中のサーバー';
-  @override
   String get serverChange => 'サーバーを変える';
   @override
   String get androidApp => 'Android アプリ';
@@ -1730,8 +1786,6 @@ class _Ja extends S {
   @override
   @override
   String get justNow => 'たった今';
-  @override
-  String get serverSection => 'サーバー';
   @override
   String get appSection => 'アプリ';
   @override

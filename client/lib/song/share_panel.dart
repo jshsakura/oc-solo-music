@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
+import '../widgets/crate_chip.dart';
 
 /// 곡 화면 안에서 펼쳐지는 공유입니다. 펼치기만 해서는 공개되지 않습니다.
 class SharePanel extends StatefulWidget {
@@ -27,7 +28,8 @@ class SharePanel extends StatefulWidget {
 }
 
 class _SharePanelState extends State<SharePanel> {
-  String? _link;
+  ShareLink? _link;
+  int? _days = ShareLink.defaultDays;
   String? _error;
   bool _busy = false;
   bool _copied = false;
@@ -37,7 +39,10 @@ class _SharePanelState extends State<SharePanel> {
   void initState() {
     super.initState();
     // 이미 공유 중인 곡이면 쓰던 링크를 바로 보여 줍니다.
-    if (widget.track.shared) unawaited(_share(isNew: false));
+    if (widget.track.shared) {
+      _days = null;
+      unawaited(_open());
+    }
   }
 
   @override
@@ -60,17 +65,34 @@ class _SharePanelState extends State<SharePanel> {
     }
   }
 
-  Future<void> _share({bool isNew = true}) => _run(() async {
+  Future<void> _open() => _run(() async {
     final link = await widget.api.share(widget.track.id);
+    if (mounted) setState(() => _link = link);
+  });
+
+  Future<void> _share() => _run(() async {
+    final link = await widget.api.share(
+      widget.track.id,
+      days: _days ?? ShareLink.defaultDays,
+    );
     if (!mounted) return;
     setState(() => _link = link);
-    if (isNew) widget.onChanged();
+    widget.onChanged();
   });
+
+  /// 공유 중에 고르면 바로 기한을 다시 셉니다. 링크 주소는 그대로입니다.
+  void _pickDays(int days) {
+    setState(() => _days = days);
+    if (_link != null) unawaited(_share());
+  }
 
   Future<void> _stop() => _run(() async {
     await widget.api.unshare(widget.track.id);
     if (!mounted) return;
-    setState(() => _link = null);
+    setState(() {
+      _link = null;
+      _days = ShareLink.defaultDays;
+    });
     widget.onChanged();
   });
 
@@ -109,10 +131,36 @@ class _SharePanelState extends State<SharePanel> {
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child: SelectableText(
-                link,
+                link.url,
                 style: const TextStyle(fontSize: 16, color: Palette.ink),
               ),
             ),
+          const SizedBox(height: 16),
+          Text(
+            link == null
+                ? s.shareLasts
+                : '${s.shareLasts} · ${s.shareLeft(link.left)}',
+            style: const TextStyle(fontSize: 14, color: Palette.secondary),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final d in ShareLink.days)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CrateChip(
+                      key: Key('share-days-$d'),
+                      label: s.shareDays(d),
+                      on: _days == d,
+                      onTap: () => _busy ? null : _pickDays(d),
+                    ),
+                  ],
+                ),
+            ],
+          ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -145,7 +193,7 @@ class _SharePanelState extends State<SharePanel> {
                     ? null
                     : link == null
                     ? _share
-                    : () => _copy(link),
+                    : () => _copy(link.url),
                 icon: Icon(
                   link == null
                       ? Icons.link_rounded

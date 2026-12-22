@@ -12,11 +12,23 @@ import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
 import 'pair_dialog.dart';
 
-/// 연결 탭입니다. 계정, 짝지은 기기, 앱 받기, 유튜브 계정, (앱에서는) 붙어 있는 서버를 한곳에서 다룹니다.
+/// 연결 탭입니다. 붙어 있는 서버, 공유 중인 곡, 짝지은 기기, 앱 받기를 한곳에서 다룹니다.
 class ConnectScreen extends StatefulWidget {
-  const ConnectScreen({super.key, required this.api, this.onChangeServer});
+  const ConnectScreen({
+    super.key,
+    required this.api,
+    this.songs = 0,
+    this.onShareChanged,
+    this.onChangeServer,
+  });
 
   final Api api;
+
+  /// 보관함의 곡 수입니다. 연결 상태 옆에 보여 줍니다.
+  final int songs;
+
+  /// 여기서 공유를 껐을 때 부릅니다.
+  final VoidCallback? onShareChanged;
 
   /// 앱에서만 있습니다. 기억한 서버를 지우고 처음 화면으로 돌아갑니다.
   final VoidCallback? onChangeServer;
@@ -28,15 +40,22 @@ class ConnectScreen extends StatefulWidget {
 class _ConnectScreenState extends State<ConnectScreen> {
   Me? _me;
   List<Device>? _devices;
+  List<ShareLink>? _shares;
+  String? _copied;
   AppBuild? _android;
 
   /// 처음 계정과 기기 목록을 물어본 답이 왔는지입니다.
   bool _loaded = false;
 
+  bool _shown = false;
+
+  /// 탭을 다시 열 때마다 새로 받습니다. 그사이 다른 화면에서 공유했거나 기기가 붙었을 수 있습니다.
   @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shown = TickerMode.valuesOf(context).enabled;
+    if (shown && !_shown) unawaited(_load());
+    _shown = shown;
   }
 
   Future<T?> _try<T>(Future<T> f) async {
@@ -53,12 +72,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final results = await Future.wait([
       if (me?.owner ?? false) _try(api.devices()) else Future.value(null),
       kIsWeb ? _try(api.androidBuild()) : Future.value(null),
+      if (me != null) _try(api.shares()) else Future.value(null),
     ]);
     if (!mounted) return;
     setState(() {
       _me = me;
       _devices = results[0] as List<Device>?;
       _android = results[1] as AppBuild?;
+      _shares = results[2] as List<ShareLink>?;
       _loaded = true;
     });
   }
@@ -66,6 +87,21 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Future<void> _pair() async {
     final paired = await showPairDialog(context, widget.api);
     if (paired) await _load();
+  }
+
+  Future<void> _copy(ShareLink link) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: link.url));
+    } on PlatformException {
+      return; // 브라우저가 막으면 곡 화면의 공유에서 주소를 직접 고를 수 있습니다.
+    }
+    if (mounted) setState(() => _copied = link.id);
+  }
+
+  Future<void> _stopSharing(ShareLink link) async {
+    await _try(widget.api.unshare(link.id));
+    widget.onShareChanged?.call();
+    await _load();
   }
 
   Future<void> _remove(Device d) async {
@@ -140,19 +176,79 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (me != null && me.email.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          s.signedInAs(me.email),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Palette.faint,
+                      const SizedBox(height: 16),
+                      _Group(
+                        children: [
+                          _Row(
+                            key: const Key('server-state'),
+                            icon: me == null
+                                ? Icons.cloud_off_rounded
+                                : Icons.cloud_done_rounded,
+                            color: me == null ? Palette.bad : Palette.good,
+                            title: me == null ? s.serverOff : s.serverOk,
+                            sub: [
+                              [
+                                widget.api.base.host,
+                                if (me != null) s.serverSongs(widget.songs),
+                              ].join(' · '),
+                              if (me != null && me.email.isNotEmpty)
+                                s.signedInAs(me.email),
+                            ].join('\n'),
+                            trailing: me == null
+                                ? _IconButton(
+                                    icon: Icons.refresh_rounded,
+                                    label: s.reload,
+                                    onTap: _load,
+                                  )
+                                : widget.onChangeServer == null
+                                ? null
+                                : _IconButton(
+                                    icon: Icons.swap_horiz_rounded,
+                                    label: s.serverChange,
+                                    onTap: widget.onChangeServer!,
+                                  ),
                           ),
+                        ],
+                      ),
+                      if (_shares != null) ...[
+                        _Header(s.sharesTitle),
+                        _Group(
+                          children: [
+                            if (_shares!.isEmpty)
+                              _Row(
+                                icon: Icons.link_off_rounded,
+                                title: s.sharesNone,
+                              ),
+                            for (final link in _shares!)
+                              _Row(
+                                key: Key('shared-${link.id}'),
+                                icon: Icons.link_rounded,
+                                title: link.title,
+                                sub: s.shareLeft(link.left),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _IconButton(
+                                      icon: _copied == link.id
+                                          ? Icons.check_rounded
+                                          : Icons.copy_rounded,
+                                      label: s.shareCopy,
+                                      onTap: () => _copy(link),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _IconButton(
+                                      key: Key('shared-off-${link.id}'),
+                                      icon: Icons.link_off_rounded,
+                                      label: s.shareOff,
+                                      onTap: () => _stopSharing(link),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                       if (_devices != null) ...[
-                        const SizedBox(height: 16),
-                        _PairCard(onTap: _pair),
                         _Header(s.devicesTitle),
                         _Group(
                           children: [
@@ -172,6 +268,17 @@ class _ConnectScreenState extends State<ConnectScreen> {
                                   onTap: () => _remove(d),
                                 ),
                               ),
+                            _Row(
+                              icon: Icons.qr_code_2_rounded,
+                              title: s.deviceAdd,
+                              sub: s.pairCardNote,
+                              trailing: _IconButton(
+                                key: const Key('pair-open'),
+                                icon: Icons.add_rounded,
+                                label: s.deviceAdd,
+                                onTap: _pair,
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -203,23 +310,6 @@ class _ConnectScreenState extends State<ConnectScreen> {
                           ],
                         ),
                       ],
-                      if (widget.onChangeServer != null) ...[
-                        _Header(s.serverSection),
-                        _Group(
-                          children: [
-                            _Row(
-                              icon: Icons.dns_rounded,
-                              title: s.serverNow,
-                              sub: widget.api.base.toString(),
-                              trailing: _IconButton(
-                                icon: Icons.swap_horiz_rounded,
-                                label: s.serverChange,
-                                onTap: widget.onChangeServer!,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -244,9 +334,18 @@ class _ConnectScreenState extends State<ConnectScreen> {
   };
 }
 
-/// 계정과 기기 목록을 처음 받는 동안의 자리입니다. 이메일 한 줄과 기기 묶음 하나를 같은 모양으로 둡니다.
+/// 계정과 기기 목록을 처음 받는 동안의 자리입니다. 연결 상태와 묶음 하나를 같은 모양으로 둡니다.
 class _ConnectSkeleton extends StatelessWidget {
   const _ConnectSkeleton();
+
+  static Widget _box(List<Widget> rows) => Container(
+    decoration: BoxDecoration(
+      color: Palette.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: Palette.line),
+    ),
+    child: Column(children: rows),
+  );
 
   static Widget _row(double title, double sub) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
@@ -275,10 +374,8 @@ class _ConnectSkeleton extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 4),
-        const TextBone(style: TextStyle(fontSize: 14), width: 180),
         const SizedBox(height: 16),
-        const Bone(height: 128, radius: 24),
+        _box([_row(170, 200)]),
         const Padding(
           padding: EdgeInsets.fromLTRB(0, 28, 0, 10),
           child: TextBone(
@@ -286,94 +383,10 @@ class _ConnectSkeleton extends StatelessWidget {
             width: 60,
           ),
         ),
-        Container(
-          decoration: BoxDecoration(
-            color: Palette.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Palette.line),
-          ),
-          child: Column(
-            children: [
-              _row(120, 80),
-              const Divider(height: 1, color: Palette.sunk),
-              _row(150, 70),
-            ],
-          ),
-        ),
+        _box([_row(150, 70)]),
       ],
     ),
   );
-}
-
-/// 기기를 잇는 큰 카드입니다. 누르면 QR 이 뜹니다.
-class _PairCard extends StatelessWidget {
-  const _PairCard({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    return Appear(
-      index: 0,
-      child: Semantics(
-        button: true,
-        label: s.deviceAdd,
-        child: Pressable(
-          key: const Key('pair-open'),
-          scale: .97,
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Palette.butter,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 96,
-                  height: 96,
-                  decoration: BoxDecoration(
-                    color: Palette.paper,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(
-                    Icons.qr_code_2_rounded,
-                    size: 80,
-                    color: Palette.deep,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.deviceAdd,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: Palette.deep,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.pairCardNote,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Palette.deep,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _Header extends StatelessWidget {
@@ -422,15 +435,18 @@ class _Group extends StatelessWidget {
 
 class _Row extends StatelessWidget {
   const _Row({
+    super.key,
     required this.icon,
     required this.title,
     this.sub = '',
+    this.color = Palette.ink,
     this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String sub;
+  final Color color;
   final Widget? trailing;
 
   @override
@@ -445,7 +461,7 @@ class _Row extends StatelessWidget {
             color: Palette.sunk,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Icon(icon, size: 22, color: Palette.ink),
+          child: Icon(icon, size: 22, color: color),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -475,6 +491,7 @@ class _Row extends StatelessWidget {
 
 class _IconButton extends StatelessWidget {
   const _IconButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,

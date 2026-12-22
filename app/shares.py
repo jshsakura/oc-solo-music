@@ -1,7 +1,7 @@
 """로그인 없이 한 곡만 들을 수 있는 공유 링크입니다.
 
-링크의 열쇠는 추측할 수 없는 무작위 글자이고 곡 하나에만 통합니다. 곡마다 링크는 하나이며,
-공유를 끄면 지워져서 다시 켜도 옛 링크는 살아나지 않습니다."""
+링크의 열쇠는 추측할 수 없는 무작위 글자이고 곡 하나에만 통합니다. 곡마다 링크는 하나이며 기한이 있습니다.
+공유를 끄거나 기한이 지나면 지워져서, 다시 켜도 옛 링크는 살아나지 않습니다."""
 
 from __future__ import annotations
 
@@ -19,9 +19,14 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS shares (
     track_id TEXT PRIMARY KEY,
     token    TEXT NOT NULL UNIQUE,
-    created  REAL NOT NULL
+    created  REAL NOT NULL,
+    expires  REAL NOT NULL
 )
 """
+
+DAY = 86400
+DAYS = (1, 7, 30)  # 고를 수 있는 기한입니다
+DEFAULT_DAYS = 7
 
 PAGE = Path(__file__).with_name("share_page.html")
 
@@ -31,19 +36,38 @@ WORDS = {
     "ja": {"PLAY": "再生", "PAUSE": "一時停止", "SEEK": "再生位置", "FAILED": "再生できませんでした。共有が終了した可能性があります"},
 }
 
+CLOSED = {
+    "ko": ("이 링크로는 들을 수 없습니다", "공유 기한이 지났거나 공유가 끝났습니다"),
+    "en": ("This link isn't available", "It has expired or sharing was turned off"),
+    "ja": ("このリンクでは聴けません", "期限が切れたか、共有が終了しました"),
+}
+
 
 def _db(lib: Path) -> closing[sqlite3.Connection]:
     db = sqlite3.connect(lib / "solo.db", timeout=10, isolation_level=None)
     db.executescript(SCHEMA)
+    if "expires" not in {r[1] for r in db.execute("PRAGMA table_info(shares)")}:
+        # 기한이 없던 때 만든 링크에는 만든 날부터가 아니라 지금부터 기본 기한을 줍니다.
+        db.execute(f"ALTER TABLE shares ADD COLUMN expires REAL NOT NULL DEFAULT {time.time() + DEFAULT_DAYS * DAY}")
+    db.execute("DELETE FROM shares WHERE expires <= ?", (time.time(),))
     return closing(db)
 
 
-def share(lib: Path, track_id: str) -> str:
-    """이미 공유한 곡이면 쓰던 링크를 그대로 줍니다."""
+def share(lib: Path, track_id: str, days: int | None = None) -> tuple[str, float]:
+    """링크의 열쇠와 닫히는 시각을 줍니다. 이미 공유한 곡이면 쓰던 링크 그대로이고, days 를 줄 때만 기한을 지금부터 다시 셉니다."""
+    now = time.time()
     with _db(lib) as db:
-        db.execute("INSERT OR IGNORE INTO shares (track_id, token, created) VALUES (?, ?, ?)",
-                   (track_id, secrets.token_urlsafe(16), time.time()))
-        return db.execute("SELECT token FROM shares WHERE track_id=?", (track_id,)).fetchone()[0]
+        db.execute("INSERT OR IGNORE INTO shares (track_id, token, created, expires) VALUES (?, ?, ?, ?)",
+                   (track_id, secrets.token_urlsafe(16), now, now + (days or DEFAULT_DAYS) * DAY))
+        if days:
+            db.execute("UPDATE shares SET expires=? WHERE track_id=?", (now + days * DAY, track_id))
+        return tuple(db.execute("SELECT token, expires FROM shares WHERE track_id=?", (track_id,)).fetchone())
+
+
+def current(lib: Path) -> dict[str, tuple[str, float]]:
+    """지금 열려 있는 링크를 {곡 id: (열쇠, 닫히는 시각)} 로 줍니다. 먼저 닫히는 것이 앞에 옵니다."""
+    with _db(lib) as db:
+        return {r[0]: (r[1], r[2]) for r in db.execute("SELECT track_id, token, expires FROM shares ORDER BY expires")}
 
 
 def stop(lib: Path, track_id: str) -> None:
@@ -60,6 +84,16 @@ def track_of(lib: Path, token: str) -> str | None:
 def shared_ids(lib: Path) -> set[str]:
     with _db(lib) as db:
         return {r[0] for r in db.execute("SELECT track_id FROM shares")}
+
+
+def render_closed(lang: str) -> str:
+    """닫힌 링크를 연 사람에게 보여 주는 화면입니다. 있던 링크인지 없던 링크인지는 알리지 않습니다."""
+    title, note = CLOSED.get(lang, CLOSED["en"])
+    return ('<!doctype html><html lang="' + lang + '"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#131316">'
+            f"<title>{title}</title><style>body{{margin:0;min-height:100dvh;display:grid;place-content:center;gap:8px;padding:24px;"
+            "text-align:center;background:#131316;color:#F6F4EF;font:16px/1.5 system-ui,sans-serif}h1{font-size:22px;margin:0}"
+            f"p{{margin:0;color:#A9A7A1}}</style><h1>{title}</h1><p>{note}</p></html>")
 
 
 def render(*, lang: str, title: str, artist: str, seconds: float, base: str, origin: str, cover: bool,
