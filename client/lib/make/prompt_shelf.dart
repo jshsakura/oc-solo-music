@@ -212,7 +212,7 @@ class RecentRail extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                         child: SizedBox.square(
                           dimension: 52,
-                          child: ThemeArt(id: p.theme),
+                          child: ThemeArt(id: p.theme, size: 52),
                         ),
                       ),
                       const SizedBox(width: 10),

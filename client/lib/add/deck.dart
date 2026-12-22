@@ -6,9 +6,10 @@ import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
+import 'make_meter.dart';
 
 /// 데크만 어두운 기기처럼 그려 밝은 화면에서 눈에 띄게 합니다.
-abstract final class _DeckColors {
+abstract final class DeckColors {
   static const body = Color(0xFF1C1B1E);
   static const raised = Color(0xFF2A292D);
   static const text = Color(0xFFF2EEE6);
@@ -35,12 +36,16 @@ class Deck extends StatefulWidget {
     required this.job,
     required this.waiting,
     required this.onCancel,
+    this.onHear,
   });
 
   final Api api;
   final Job? job;
   final int waiting;
   final VoidCallback onCancel;
+
+  /// 만드는 중인 곡을 지금까지 나온 데부터 듣습니다.
+  final VoidCallback? onHear;
 
   @override
   State<Deck> createState() => _DeckState();
@@ -85,7 +90,7 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
       decoration: BoxDecoration(
-        color: _DeckColors.body,
+        color: DeckColors.body,
         borderRadius: BorderRadius.circular(26),
         boxShadow: const [
           BoxShadow(
@@ -108,7 +113,7 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: _DeckColors.dim,
+                    color: DeckColors.dim,
                   ),
                 ),
             ],
@@ -148,8 +153,14 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: _DeckColors.dim,
+                    color: DeckColors.dim,
                   ),
+                )
+              : job.isMake
+              ? MakeMeter(
+                  job: job,
+                  onCancel: widget.onCancel,
+                  onHear: widget.onHear,
                 )
               : _Meter(job: job, onCancel: widget.onCancel),
         ],
@@ -180,40 +191,23 @@ class _Meter extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    job.isMake
-                        ? s.makingPct((p * 100).round())
-                        : s.recordingPct((p * 100).round()),
+                    s.recordingPct((p * 100).round()),
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: _DeckColors.text,
+                      color: DeckColors.text,
                     ),
                   ),
                   const SizedBox(width: 10),
-                  // 곡을 만들 때는 시간 대신 지금 하는 단계를 보여 줍니다.
-                  if (job.isMake)
-                    Expanded(
-                      child: Text(
-                        job.detail,
-                        textAlign: TextAlign.end,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: _DeckColors.dim,
-                        ),
-                      ),
-                    )
-                  else
-                    const Spacer(),
+                  const Spacer(),
                   // 수노가 곡 길이를 알려 줬을 때만 시간을 보여 줍니다.
-                  if (total != null && !job.isMake)
+                  if (total != null)
                     Text(
                       '${formatTime(p * total)} / ${formatTime(total)}',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: _DeckColors.dim,
+                        color: DeckColors.dim,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -228,8 +222,8 @@ class _Meter extends StatelessWidget {
                   builder: (_, v, _) => LinearProgressIndicator(
                     value: v,
                     minHeight: 6,
-                    backgroundColor: _DeckColors.track,
-                    color: _DeckColors.bar,
+                    backgroundColor: DeckColors.track,
+                    color: DeckColors.bar,
                   ),
                 ),
               ),
@@ -237,36 +231,46 @@ class _Meter extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 18),
-        Semantics(
-          button: true,
-          label: s.stopJob,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: onCancel,
-              child: Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: _DeckColors.raised,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: _DeckColors.text,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        DeckStop(onTap: onCancel),
       ],
     );
   }
+}
+
+/// 하던 일을 멈추는 단추입니다.
+class DeckStop extends StatelessWidget {
+  const DeckStop({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: S.of(context).stopJob,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: DeckColors.raised,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          alignment: Alignment.center,
+          child: Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: DeckColors.text,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// 녹음 표시등입니다. 녹음하는 동안 밝은 빨강으로 천천히 숨 쉬고, 쉴 때는 어둡게 꺼져 있습니다.
@@ -284,7 +288,7 @@ class _Lamp extends StatelessWidget {
           : pulse.isAnimating
           ? 0.6 + 0.4 * cos(2 * pi * pulse.value)
           : 1.0;
-      final lamp = Color.lerp(_DeckColors.recOff, _DeckColors.rec, glow)!;
+      final lamp = Color.lerp(DeckColors.recOff, DeckColors.rec, glow)!;
       return Row(
         children: [
           Container(
@@ -296,7 +300,7 @@ class _Lamp extends StatelessWidget {
               boxShadow: [
                 if (on)
                   BoxShadow(
-                    color: _DeckColors.rec.withValues(alpha: 0.55 * glow),
+                    color: DeckColors.rec.withValues(alpha: 0.55 * glow),
                     blurRadius: 10,
                   ),
               ],
@@ -309,7 +313,7 @@ class _Lamp extends StatelessWidget {
               fontSize: 14,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.2,
-              color: on ? _DeckColors.text : _DeckColors.dim,
+              color: on ? DeckColors.text : DeckColors.dim,
             ),
           ),
         ],
@@ -445,14 +449,14 @@ class _ShellPainter extends CustomPainter {
     // 아래쪽이 조금 더 어두운 테두리라 두께가 있어 보입니다.
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, radius),
-      Paint()..color = _DeckColors.shellEdge,
+      Paint()..color = DeckColors.shellEdge,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, w, h * 0.965), radius),
-      Paint()..color = _DeckColors.shell,
+      Paint()..color = DeckColors.shell,
     );
 
-    final screw = Paint()..color = _DeckColors.screw;
+    final screw = Paint()..color = DeckColors.screw;
     for (final (x, y) in [(.022, .05), (.978, .05), (.022, .9), (.978, .9)]) {
       canvas.drawCircle(Offset(w * x, h * y), w * 0.007, screw);
     }
@@ -460,7 +464,7 @@ class _ShellPainter extends CustomPainter {
     final window = Rect.fromLTRB(w * 0.16, h * 0.345, w * 0.84, h * 0.805);
     canvas.drawRRect(
       RRect.fromRectAndRadius(window, Radius.circular(window.height / 2)),
-      Paint()..color = _DeckColors.window,
+      Paint()..color = DeckColors.window,
     );
 
     final hub = w * 0.052, room = w * 0.032;
@@ -468,11 +472,11 @@ class _ShellPainter extends CustomPainter {
     for (var i = 0; i < 2; i++) {
       final c = Offset(w * reelX[i], h * reelY);
       final r = spools[i] + w * 0.012;
-      canvas.drawCircle(c, r, Paint()..color = _DeckColors.tape);
+      canvas.drawCircle(c, r, Paint()..color = DeckColors.tape);
       final groove = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = max(0.8, w * 0.0025)
-        ..color = _DeckColors.groove;
+        ..color = DeckColors.groove;
       for (var g = hub + w * 0.008; g < r - w * 0.004; g += w * 0.008) {
         canvas.drawCircle(c, g, groove);
       }
@@ -487,7 +491,7 @@ class _ShellPainter extends CustomPainter {
       ..quadraticBezierTo(w * 0.688, h * 0.885, w * 0.69, h * 0.905)
       ..lineTo(w * 0.71, h)
       ..close();
-    canvas.drawPath(notch, Paint()..color = _DeckColors.shellEdge);
+    canvas.drawPath(notch, Paint()..color = DeckColors.shellEdge);
   }
 
   @override
@@ -502,8 +506,8 @@ class _HubPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
     final r = size.width / 2;
-    canvas.drawCircle(c, r, Paint()..color = _DeckColors.hub);
-    final blade = Paint()..color = _DeckColors.blade;
+    canvas.drawCircle(c, r, Paint()..color = DeckColors.hub);
+    final blade = Paint()..color = DeckColors.blade;
     Offset at(double radius, double angle) =>
         c + Offset(cos(angle), sin(angle)) * radius;
     for (var i = 0; i < 6; i++) {
@@ -530,7 +534,7 @@ class _HubPainter extends CustomPainter {
         ..color = const Color(0xFF8A7458),
     );
     canvas.drawCircle(c, r * 0.24, blade);
-    canvas.drawCircle(c, r * 0.1, Paint()..color = _DeckColors.hub);
+    canvas.drawCircle(c, r * 0.1, Paint()..color = DeckColors.hub);
   }
 
   @override

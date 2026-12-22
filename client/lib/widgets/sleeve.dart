@@ -21,10 +21,6 @@ class Sleeve extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = ColoredBox(
-      color: Palette.sleeveOf(track.id),
-      child: Center(child: Text(track.letter, style: letterStyle(size * 0.42))),
-    );
     return Container(
       width: size,
       height: size,
@@ -39,13 +35,37 @@ class Sleeve extends StatelessWidget {
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: track.hasCover
-          ? CoverImage(
-              url: api.coverUri(track.id).toString(),
-              headers: api.headers,
-              fallback: fallback,
-            )
-          : fallback,
+      child: SleeveArt(track: track, api: api),
     );
+  }
+}
+
+/// 테두리와 그림자 없이 표지 그림만입니다. 주어진 자리를 꽉 채웁니다.
+class SleeveArt extends StatelessWidget {
+  const SleeveArt({super.key, required this.track, required this.api});
+
+  final Track track;
+  final Api api;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = ColoredBox(
+      color: Palette.sleeveOf(track.id),
+      child: LayoutBuilder(
+        builder: (_, box) => Center(
+          child: Text(
+            track.letter,
+            style: letterStyle(box.biggest.shortestSide * 0.42),
+          ),
+        ),
+      ),
+    );
+    return track.hasCover
+        ? CoverImage(
+            url: api.coverUri(track).toString(),
+            headers: api.headers,
+            fallback: fallback,
+          )
+        : fallback;
   }
 }

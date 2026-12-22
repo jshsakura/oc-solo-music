@@ -19,7 +19,12 @@ A self-hosted personal music player. Paste a link to a Suno song you made, or up
 - ACE 는 곡을 만들 때만 Solo 가 띄우고 끝나면 끕니다. 컨테이너 안의 루프백에서만 듣고 밖으로 열지 않습니다.
 - 그래픽 카드를 ComfyUI 와 함께 쓴다면 `SOLO_COMFY_URL` 을 정합니다. Solo 는 ComfyUI 의 대기열이 빌 때까지 기다렸다가 `/free` 로 모델을 내리게 한 뒤 ACE 를 띄웁니다. ComfyUI 는 다음 작업 때 모델을 다시 올립니다.
 - ComfyUI 가 먼저입니다. 곡을 만드는 중이든 켜 둔 채 쉬는 중이든 ComfyUI 에 일이 들어오면 ACE 를 10초 안에 끄고 카드를 통째로 내줍니다. ComfyUI 가 90초 동안 조용해지면 그 곡을 처음부터 다시 만듭니다.
-- 곡을 마친 ACE 는 `SOLO_ACE_LINGER` 초(기본 300) 동안 켜 둡니다. 대기열에 쌓인 다음 곡은 모델을 다시 올리지 않고 바로 시작합니다.
+- 곡을 마친 ACE 는 `SOLO_ACE_LINGER` 초(기본 90) 동안 켜 둡니다. 대기열에 쌓인 다음 곡은 모델을 다시 올리지 않고 바로 시작합니다.
+- 만들기 창을 열면 모델을 미리 올려(`POST /api/make/warm`) 적는 동안 준비를 마칩니다. ComfyUI 가 일하는 중이면 올리지 않습니다.
+- 소리가 나오기 시작하면 다 만들어지기 전에도 `GET /api/audio/ace-<작업 id>` 로 앞부분부터 듣습니다. 작업의 `stage`(writing, preparing, composing, sounding)와 `heard`(초)로 어디까지 왔는지 압니다.
+- 길이는 10초에서 10분까지 정할 수 있습니다(`duration`).
+- 만든 곡은 곡 메뉴에서 더 길게 늘이거나(`{"mode": "extend", "origin": 곡 id, "duration": 초}`) 리믹스합니다(`{"mode": "remix", "origin": 곡 id, "idea": 글}`). ACE 가 `SOLO_ACE_OUT` 에 남긴 악보를 따라 새로 부르므로 그 폴더를 지우면 할 수 없습니다. 원래 곡은 그대로 둡니다.
+- 표지는 GLM 이 적은 장면을 ComfyUI 의 FLUX.2 klein 이 그립니다. ComfyUI 가 없거나 못 그리면 ACE 의 표지를 씁니다. 모델 이름은 `SOLO_COVER_MODEL`, `SOLO_COVER_TEXT_MODEL`, `SOLO_COVER_VAE` 로 바꿉니다.
 - 녹음과 곡 만들기는 한 대기열에서 한 곡씩 차례로 돕니다.
 
 | 변수 | 설명 |

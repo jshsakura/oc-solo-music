@@ -7,10 +7,12 @@ import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/motion.dart';
+import 'length_picker.dart';
 import 'make_draft.dart';
 import 'make_parts.dart';
 import 'make_stage.dart';
 import 'prompt_shelf.dart';
+import 'theme_art.dart';
 
 /// 곡 만들기 창을 엽니다. 대기열에 넣었으면 true 입니다.
 Future<bool?> showMakeSheet(
@@ -52,6 +54,7 @@ class _MakeSheetState extends State<MakeSheet> {
   late String _theme = widget.draft.prompt.theme;
   late Vocals _vocals = widget.draft.vocals;
   late int _count = widget.draft.count;
+  late int _seconds = widget.draft.prompt.seconds;
   List<MakeTheme> _themes = const [];
   List<MakePrompt> _recent = const [];
   List<Snippet> _snippets = const [];
@@ -63,6 +66,7 @@ class _MakeSheetState extends State<MakeSheet> {
     super.initState();
     _idea.addListener(_onText);
     _lyrics.addListener(_onText);
+    unawaited(widget.api.warmUp());
     widget.api.themes().then((list) {
       if (mounted) setState(() => _themes = list);
     });
@@ -93,6 +97,7 @@ class _MakeSheetState extends State<MakeSheet> {
     theme: _theme,
     lyrics: _vocals == Vocals.own ? _lyrics.text.trim() : '',
     instrumental: _vocals == Vocals.none,
+    seconds: _seconds,
   );
 
   void _onText() => _change(() {});
@@ -124,6 +129,7 @@ class _MakeSheetState extends State<MakeSheet> {
     _change(() {
       _theme = p.theme;
       _vocals = MakeDraft(p).vocals;
+      _seconds = p.seconds;
     });
   }
 
@@ -178,6 +184,7 @@ class _MakeSheetState extends State<MakeSheet> {
         count: _songs,
         lyrics: p.lyrics,
         instrumental: p.instrumental,
+        seconds: p.seconds,
       );
       await MakeDraft.empty.save();
       if (mounted) Navigator.of(context).pop(true);
@@ -210,102 +217,130 @@ class _MakeSheetState extends State<MakeSheet> {
         ),
         child: Column(
           children: [
-            _header(s),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(top: 8, bottom: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _inset(
-                      MakeStage(
-                        theme: _theme,
-                        title: idea.isNotEmpty
-                            ? idea
-                            : themeName.isNotEmpty
-                            ? themeName
-                            : s.makeUntitled,
-                        note: [
-                          if (idea.isNotEmpty && themeName.isNotEmpty)
-                            themeName,
-                          _vocalsName(s, _vocals),
-                        ].join(' · '),
-                      ),
-                    ),
-                    if (_themes.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      _inset(MakeLabel(s.makeThemes)),
-                      const SizedBox(height: 10),
-                      ThemeRail(
-                        themes: _themes,
-                        picked: _theme,
-                        onPick: _pickTheme,
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    _inset(_promptCard(s)),
-                    if (_recent.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      _inset(MakeLabel(s.makeRecent)),
-                      const SizedBox(height: 10),
-                      RecentRail(
-                        prompts: _recent,
-                        themeName: _themeName,
-                        onUse: _useRecent,
-                        onForget: _forget,
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    _inset(MakeLabel(s.makeVocals)),
-                    const SizedBox(height: 10),
-                    _inset(
-                      VocalsPicker(
-                        value: _vocals,
-                        nameOf: (v) => _vocalsName(s, v),
-                        onPick: (v) => _change(() => _vocals = v),
-                      ),
-                    ),
-                    // AnimatedSize 는 길이가 0 이면 오류를 내므로 움직임을 줄일 때도 1ms 를 줍니다.
-                    AnimatedSize(
-                      duration: Duration(
-                        milliseconds: reducedMotion(context) ? 1 : 220,
-                      ),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: _vocals == Vocals.own
-                          ? Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                              child: MakeCard(
-                                child: MakeField(
-                                  key: const Key('make-lyrics'),
-                                  controller: _lyrics,
-                                  hint: s.makeLyricsHint,
-                                  minLines: 4,
-                                  maxLines: 10,
-                                ),
-                              ),
-                            )
-                          : Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                              child: Row(
-                                children: [
-                                  Expanded(child: MakeLabel(s.makeCount)),
-                                  for (var n = 1; n <= _maxCount; n++)
-                                    CountDot(
-                                      key: Key('make-count-$n'),
-                                      count: n,
-                                      on: _count == n,
-                                      onTap: () => _change(() => _count = n),
+              child: Stack(
+                children: [
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MakeStage(
+                          id: _theme,
+                          art: ThemeArt(id: _theme),
+                          color: ThemeArt.colorOf(_theme),
+                          title: idea.isNotEmpty
+                              ? idea
+                              : themeName.isNotEmpty
+                              ? themeName
+                              : s.makeUntitled,
+                          note: [
+                            if (idea.isNotEmpty && themeName.isNotEmpty)
+                              themeName,
+                            _vocalsName(s, _vocals),
+                            if (_seconds > 0) s.lengthOf(_seconds),
+                          ].join(' · '),
+                        ),
+                        if (_themes.isNotEmpty) ...[
+                          const SizedBox(height: 24),
+                          _inset(MakeLabel(s.makeThemes)),
+                          const SizedBox(height: 10),
+                          ThemeRail(
+                            themes: _themes,
+                            picked: _theme,
+                            onPick: _pickTheme,
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        _inset(_promptCard(s)),
+                        if (_recent.isNotEmpty) ...[
+                          const SizedBox(height: 24),
+                          _inset(MakeLabel(s.makeRecent)),
+                          const SizedBox(height: 10),
+                          RecentRail(
+                            prompts: _recent,
+                            themeName: _themeName,
+                            onUse: _useRecent,
+                            onForget: _forget,
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                        _inset(MakeLabel(s.makeVocals)),
+                        const SizedBox(height: 10),
+                        _inset(
+                          VocalsPicker(
+                            value: _vocals,
+                            nameOf: (v) => _vocalsName(s, v),
+                            onPick: (v) => _change(() => _vocals = v),
+                          ),
+                        ),
+                        // AnimatedSize 는 길이가 0 이면 오류를 내므로 움직임을 줄일 때도 1ms 를 줍니다.
+                        AnimatedSize(
+                          duration: Duration(
+                            milliseconds: reducedMotion(context) ? 1 : 220,
+                          ),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _vocals == Vocals.own
+                              ? Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    10,
+                                    20,
+                                    0,
+                                  ),
+                                  child: MakeCard(
+                                    child: MakeField(
+                                      key: const Key('make-lyrics'),
+                                      controller: _lyrics,
+                                      hint: s.makeLyricsHint,
+                                      minLines: 4,
+                                      maxLines: 10,
                                     ),
-                                ],
-                              ),
-                            ),
+                                  ),
+                                )
+                              : Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    20,
+                                    20,
+                                    0,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(child: MakeLabel(s.makeCount)),
+                                      for (var n = 1; n <= _maxCount; n++)
+                                        CountDot(
+                                          key: Key('make-count-$n'),
+                                          count: n,
+                                          on: _count == n,
+                                          onTap: () =>
+                                              _change(() => _count = n),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: 24),
+                        _inset(
+                          LengthPicker(
+                            seconds: _seconds,
+                            onPick: (v) => _change(() => _seconds = v),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const Positioned(top: 10, right: 10, child: SheetClose()),
+                ],
               ),
             ),
-            _footer(s),
+            SheetFooter(
+              error: _error,
+              busy: _sending,
+              label: _songs > 1 ? s.makeSubmitCount(_songs) : s.makeSubmit,
+              onPressed: _canSend ? _send : null,
+            ),
           ],
         ),
       ),
@@ -315,26 +350,6 @@ class _MakeSheetState extends State<MakeSheet> {
   Widget _inset(Widget child) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 20),
     child: child,
-  );
-
-  Widget _header(S s) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 14, 8, 4),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            s.makeTitle,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-          ),
-        ),
-        IconButton(
-          key: const Key('make-close'),
-          tooltip: s.makeClose,
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.close_rounded, color: Palette.secondary),
-        ),
-      ],
-    ),
   );
 
   Widget _promptCard(S s) => MakeCard(
@@ -356,58 +371,6 @@ class _MakeSheetState extends State<MakeSheet> {
           onToggle: (text) => _setIdea(toggleSnippet(_idea.text, text)),
           onAdd: _addSnippet,
           onRemove: _removeSnippet,
-        ),
-      ],
-    ),
-  );
-
-  Widget _footer(S s) => Container(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      12,
-      20,
-      12 + MediaQuery.paddingOf(context).bottom,
-    ),
-    decoration: const BoxDecoration(
-      color: Palette.ground,
-      border: Border(top: BorderSide(color: Palette.line)),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              _error!,
-              style: const TextStyle(fontSize: 13, color: Palette.bad),
-            ),
-          ),
-        FilledButton(
-          key: const Key('make-send'),
-          style: FilledButton.styleFrom(
-            backgroundColor: Palette.butter,
-            foregroundColor: Palette.ink,
-            disabledBackgroundColor: Palette.sunk,
-            disabledForegroundColor: Palette.faint,
-            minimumSize: const Size.fromHeight(56),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          onPressed: _canSend ? _send : null,
-          child: _sending
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: Palette.ink,
-                  ),
-                )
-              : Text(_songs > 1 ? s.makeSubmitCount(_songs) : s.makeSubmit),
         ),
       ],
     ),

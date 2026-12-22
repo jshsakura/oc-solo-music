@@ -9,6 +9,7 @@ import 'package:solo/add/deck.dart';
 import 'package:solo/api.dart';
 import 'package:solo/make/make_draft.dart';
 import 'package:solo/make/make_sheet.dart';
+import 'package:solo/make/remake_sheet.dart';
 import 'package:solo/library_screen.dart'; // privacy-ok: 패키지 경로
 
 /// 만들기 요청을 서버로 보내지 않고 받아 둡니다.
@@ -18,6 +19,7 @@ class _MakeApi extends Api {
   final sent = <Map<String, Object>>[];
   var shelf = const PromptShelf();
   final removed = <String>[];
+  var warmed = 0;
 
   @override
   Future<PromptShelf> prompts() async => shelf;
@@ -45,6 +47,7 @@ class _MakeApi extends Api {
     int count = 1,
     String lyrics = '',
     bool? instrumental,
+    int seconds = 0,
   }) async {
     sent.add({
       'idea': idea,
@@ -52,8 +55,20 @@ class _MakeApi extends Api {
       'count': count,
       'lyrics': lyrics,
       'instrumental': ?instrumental,
+      if (seconds > 0) 'seconds': seconds,
     });
   }
+
+  @override
+  Future<void> warmUp() async => warmed++;
+
+  @override
+  Future<void> extend(String id, int seconds) async =>
+      sent.add({'extend': id, 'seconds': seconds});
+
+  @override
+  Future<void> remix(String id, {String idea = '', String theme = ''}) async =>
+      sent.add({'remix': id, 'idea': idea, 'theme': theme});
 
   @override
   Future<List<MakeTheme>> themes() async => const [
@@ -62,13 +77,20 @@ class _MakeApi extends Api {
   ];
 }
 
-Job making({String detail = 'Making the song'}) => Job.fromJson({
+Job making({
+  String detail = 'Making the song',
+  String stage = 'sounding',
+  double heard = 48,
+}) => Job.fromJson({
   'id': 'm1',
   'kind': 'make',
   'status': 'making',
   'title': 'Rainy Afternoon',
   'detail': detail,
   'progress': 0.4,
+  'stage': stage,
+  'heard': heard,
+  'duration': 120,
 });
 
 /// 만들기 창은 재킷의 판이 계속 돌아 pumpAndSettle 이 끝나지 않으므로 움직임을 끄고 봅니다.
@@ -139,9 +161,101 @@ void main() {
       ),
     );
 
-    expect(find.text('Making 40%'), findsOneWidget);
-    expect(find.text('Making the song'), findsOneWidget);
+    expect(find.text('Making the sound 40%'), findsOneWidget);
+    expect(find.text('0:48 / 2:00'), findsOneWidget);
     expect(find.textContaining('Recording'), findsNothing);
+  });
+
+  testWidgets('preparing the model shows no percentage and nothing to hear', (
+    tester,
+  ) async {
+    Job? heard;
+    Future<void> deck(Job job) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Deck(
+            api: Api(Uri.parse('http://192.0.2.1:38550')),
+            job: job,
+            waiting: 0,
+            onCancel: () {},
+            onHear: () => heard = job,
+          ),
+        ),
+      ),
+    );
+
+    await deck(making(stage: 'preparing', heard: 0));
+    expect(find.text('Getting the music model ready'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
+    expect(find.byKey(const Key('job-hear')), findsNothing);
+
+    await deck(making());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const Key('job-hear')));
+    expect(heard?.liveTrack.id, 'ace-m1');
+  });
+
+  testWidgets(
+    'a chosen length is sent, and opening the sheet warms the model',
+    (tester) async {
+      final api = _MakeApi();
+      await openSheet(
+        tester,
+        api,
+        draft: const MakeDraft(MakePrompt(idea: 'rain', seconds: 300)),
+      );
+      expect(find.textContaining('5 min'), findsWidgets);
+      await tester.tap(find.byKey(const Key('make-send')));
+      await tester.pump();
+
+      expect(api.warmed, 1);
+      expect(api.sent.single['seconds'], 300);
+    },
+  );
+
+  testWidgets('a made song can be made longer or remixed', (tester) async {
+    const track = Track(
+      id: 'ace-x',
+      title: 'Rain',
+      artist: 'Solo',
+      source: 'ace',
+      duration: 163,
+      hasCover: false,
+      liked: false,
+    );
+    final api = _MakeApi();
+    Future<void> open(Remake kind) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: Scaffold(
+              body: RemakeSheet(api: api, track: track, kind: kind),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await open(Remake.extend);
+    await tester.tap(find.byKey(const Key('make-send')));
+    await tester.pump();
+    await open(Remake.remix);
+    await tester.tap(find.byKey(const Key('make-send')));
+    expect(api.sent, hasLength(1), reason: 'a remix needs a direction');
+    await press(tester, 'make-theme-cafe');
+    await tester.tap(find.byKey(const Key('make-send')));
+    await tester.pump();
+
+    expect(api.sent, [
+      {'extend': 'ace-x', 'seconds': 240},
+      {'remix': 'ace-x', 'idea': '', 'theme': 'cafe'},
+    ]);
   });
 
   testWidgets('sheet sends the idea and drops lyrics for an instrumental', (

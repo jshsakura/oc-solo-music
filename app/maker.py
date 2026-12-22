@@ -5,10 +5,10 @@ ComfyUI 의 대기열이 빌 때까지 기다렸다가 모델을 내리게 하�
 ACE 는 이 컨테이너의 루프백(127.0.0.1)에서만 듣고, 바깥에서는 닿지 않습니다.
 
 곡 하나를 만드는 순서:
-    write_song   GLM 이 제목, 곡 설명(영어), 가사를 씁니다
+    write_song   GLM 이 제목, 곡 설명(영어), 가사, 표지에 그릴 장면을 씁니다
     free_gpu     ComfyUI 가 놀 때까지 기다렸다가 모델을 내립니다
     Ace.start    ACE 를 띄우고 모델이 다 올라올 때까지 기다립니다
-    Ace.render   곡을 만들고 mp3 와 표지를 받습니다
+    Ace.render   곡을 만듭니다. 만들어진 앞부분은 live.LiveMp3 로 바로 들을 수 있습니다
     Ace.stop     ACE 를 끄고 그래픽 카드 메모리를 돌려줍니다
 """
 
@@ -24,9 +24,11 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from . import live
 
 GLM_URL = os.environ.get("SOLO_GLM_URL", "https://api.z.ai/api/coding/paas/v4/chat/completions")
 GLM_MODEL = os.environ.get("SOLO_GLM_MODEL", "glm-5.3")
@@ -46,6 +48,7 @@ ACE_LOG = os.environ.get("SOLO_ACE_LOG", "")
 NEED_FREE_MIB = int(os.environ.get("SOLO_ACE_NEED_MIB", "9000"))
 
 CAPTION_MAX = 600
+SCENE_MAX = 400
 SONG_TEXT_MAX = 4000  # ACE 는 곡 설명과 가사를 합쳐 4,096 자까지 읽습니다
 IDEA_MAX = 2000
 GPU_WAIT_SECONDS = 30 * 60
@@ -56,7 +59,7 @@ MAX_YIELDS = 6               # ComfyUI 에 자리를 내준 뒤 다시 시도하
 YIELD_GRACE_SECONDS = 10     # 자리를 내줄 때는 ACE 가 스스로 꺼지기를 오래 기다리지 않습니다
 COMFY_QUIET_SECONDS = 90     # 자리를 내준 뒤에는 ComfyUI 가 이만큼 조용해야 카드를 되찾습니다. 사진은 몇 장씩 이어서 찍습니다
 # 곡을 마친 ACE 를 이만큼 켜 둡니다. 대기열의 다음 곡은 모델을 다시 올리지 않고 바로 시작합니다. 0 이면 곡마다 끕니다.
-LINGER_SECONDS = float(os.environ.get("SOLO_ACE_LINGER", str(5 * 60)))
+LINGER_SECONDS = float(os.environ.get("SOLO_ACE_LINGER", "90"))
 DONE = ("complete", "stopped", "failed", "paused")
 
 
@@ -79,13 +82,14 @@ class Song:
     caption: str
     lyrics: str
     language: str
+    scene: str = ""  # 표지에 그릴 장면(영어)
 
 
 # ---------------------------------------------------------------- GLM 이 곡을 씁니다
 
 SYSTEM = """You write songs for ACE Music V1 Flash, a text-to-music model.
 Reply with one JSON object and nothing else:
-{"title": "...", "caption": "...", "lyrics": "...", "language": "xx"}
+{"title": "...", "caption": "...", "lyrics": "...", "language": "xx", "cover": "..."}
 
 title: a short song title in the language of the lyrics.
 caption: in English, 150 to 500 characters, describing only what a listener hears:
@@ -101,6 +105,9 @@ lyrics: lines grouped into sections, each section starting with a tag in square 
   A three-minute song: two verses, a pre-chorus, two or three choruses and a bridge.
   For an instrumental, write only tags with no sung lines.
 language: the two-letter code of the sung language, such as "ko", "en" or "ja".
+cover: in English, one sentence describing a photograph for the record sleeve: one concrete subject or place
+  drawn from this song's own images, the time of day and light, and a dominant color. No people's faces, no text,
+  no musical instruments unless the song is about one.
 Unless the request names a language, sing in the language the request is written in.
 caption and lyrics together must stay under 3,800 characters."""
 
@@ -145,10 +152,11 @@ def parse_song(text: str, *, given_lyrics: str = "", instrumental: bool = False)
     if not caption or not title:
         raise MakeError("make.glm_failed", reason="missing title or caption")
     lyrics = lyrics[:max(0, SONG_TEXT_MAX - len(caption))]
-    return Song(title, caption, lyrics, language if re.fullmatch(r"[a-z]{2}", language) else "")
+    return Song(title, caption, lyrics, language if re.fullmatch(r"[a-z]{2}", language) else "",
+                " ".join(str(data.get("cover") or "").split())[:SCENE_MAX])
 
 
-def request_text(idea: str, lyrics: str, instrumental: bool, brief: str = "") -> str:
+def request_text(idea: str, lyrics: str, instrumental: bool, brief: str = "", duration: float | None = None) -> str:
     parts = [brief.strip()] if brief.strip() else []
     if idea.strip():
         parts.append(f"Song request:\n{idea.strip()}")
@@ -159,12 +167,16 @@ def request_text(idea: str, lyrics: str, instrumental: bool, brief: str = "") ->
                      f"caption and language for them:\n{lyrics.strip()}")
     if instrumental:
         parts.append("Make it an instrumental: no sung words.")
+    if duration and not lyrics.strip():
+        parts.append(f"The song lasts {duration / 60:.1f} minutes. Write as many sections as fill that time: about one "
+                     "section for every 20 seconds, instead of the usual three-minute form.")
     return "\n\n".join(parts)
 
 
-def write_song(idea: str, lyrics: str = "", instrumental: bool = False, brief: str = "") -> Song:
+def write_song(idea: str, lyrics: str = "", instrumental: bool = False, brief: str = "",
+               duration: float | None = None) -> Song:
     reply = _ask_glm([{"role": "system", "content": SYSTEM},
-                      {"role": "user", "content": request_text(idea, lyrics, instrumental, brief)}])
+                      {"role": "user", "content": request_text(idea, lyrics, instrumental, brief, duration)}])
     return parse_song(reply, given_lyrics=lyrics, instrumental=instrumental)
 
 
@@ -250,6 +262,78 @@ class Rendered:
     duration: float
 
 
+@dataclass(frozen=True)
+class Origin:
+    """더 길게 늘이거나 리믹스할 원래 곡입니다. ACE 가 간직한 악보(ABC)를 따라 새로 부르게 합니다."""
+
+    kind: str  # "extend" 또는 "remix"
+    score: str
+
+
+def find_origin(kind: str, caption: str, seconds: float, target: float | None = None) -> Origin:
+    """ACE 의 곡 폴더에서 설명과 길이가 같은 곡을 찾아 악보를 꺼냅니다. 곡 파일의 태그만으로 찾으므로 예전 곡도 됩니다."""
+    for folder in Path(ACE_OUT).glob("versions/*") if ACE_OUT else ():
+        try:
+            saved = json.loads((folder / "session.json").read_text())
+            same = (saved["status"] == "complete" and saved["options"]["caption"] == caption
+                    and abs(saved["samples"] / live.SAMPLE_RATE - seconds) < 0.2)
+            score = _score(folder / "events.jsonl") if same else ""
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if score:
+            return Origin(kind, lengthen(score, target / seconds) if kind == "extend" and target else score)
+    raise MakeError("make.no_origin")
+
+
+def _score(events: Path) -> str:
+    """ACE 는 악보를 글자 조각으로 흘리다가 마지막에 전체를 한 번 남깁니다."""
+    score = ""
+    with events.open() as lines:
+        for line in lines:
+            if '"abc"' in line and (event := json.loads(line)).get("event") == "abc":
+                score = event.get("text", "")
+    return score.rstrip("\n") + "\n" if score.startswith("X:") else ""
+
+
+def sections(score: str) -> tuple[str, list[str]]:
+    """악보를 머리말과 대목들로 나눕니다. 대목은 "% verse" 같은 줄로 시작합니다."""
+    head, *parts = re.split(r"(?m)^(?=% )", score)
+    return head, [part if part.endswith("\n") else part + "\n" for part in parts]
+
+
+def bars(part: str) -> int:
+    """한 성부의 마디 수입니다. 두 성부가 나란히 가므로 노래 성부만 셉니다."""
+    count, vocal = 0, False
+    for line in part.splitlines():
+        if line.startswith("V:"):
+            vocal = "Vocal" in line
+        elif vocal and not line.startswith("%"):
+            count += line.count("|")
+    return count
+
+
+def lengthen(score: str, ratio: float) -> str:
+    """악보를 ratio 배에 가깝게 늘립니다. 첫 대목과 끝 대목은 한 번씩만 두고, 가운데 대목들을 순서대로 더 넣습니다."""
+    head, parts = sections(score)
+    middle = parts[1:-1] if len(parts) > 2 else parts
+    if not middle or not sum(map(bars, middle)):
+        return score
+    missing = sum(map(bars, parts)) * (ratio - 1)
+    added: list[str] = []
+    while missing > 0:
+        part = middle[len(added) % len(middle)]
+        if added and bars(part) > 2 * missing:
+            break  # 더 넣으면 모자란 것보다 더 많이 넘칩니다
+        added.append(part)
+        missing -= bars(part)
+    at = len(parts) - 1 if len(parts) > 2 else len(parts)
+    return head + "".join(parts[:at] + added + parts[at:])
+
+
+def section_names(score: str) -> list[str]:
+    return [part[2:].split("\n", 1)[0].strip() for part in sections(score)[1]]
+
+
 class Ace:
     """곡 하나를 만드는 동안만 사는 ACE 서비스입니다. 새 프로세스 그룹으로 띄워 끌 때 일꾼까지 한꺼번에 끕니다."""
 
@@ -289,14 +373,36 @@ class Ace:
             time.sleep(POLL_SECONDS)
         raise MakeError("make.ace_failed", reason="the models did not load in time")
 
-    def render(self, song: Song, duration: float | None, on_progress: Callable[[float], None],
-               clock: Callable[[], float] = time.monotonic) -> Rendered:
+    def begin(self, song: Song, duration: float | None, origin: Origin | None) -> str:
+        """곡 만들기를 걸고 ACE 의 곡 번호를 돌려줍니다."""
         request = {"caption": song.caption, "lyrics": song.lyrics}
         if song.language:
             request["language"] = song.language
         if duration:
             request["duration"] = duration
-        session = _http(f"{self.base}/api/sessions", request)["id"]
+        if origin is not None:
+            request |= {"score": origin.score, "abc": True, "music": True}
+        return _http(f"{self.base}/api/sessions", request)["id"]
+
+    def pcm(self, session: str, start: int, end: int) -> bytes:
+        with urllib.request.urlopen(f"{self.base}/api/sessions/{session}/pcm?start={start}&end={end}", timeout=60) as reply:
+            return reply.read()
+
+    def render(self, song: Song, duration: float | None, on_progress: Callable[[float, float], None],
+               origin: Origin | None = None, hear: Path | None = None,
+               clock: Callable[[], float] = time.monotonic) -> Rendered:
+        """곡을 만듭니다. on_progress 는 (만들어진 초, 곡 전체의 초)를 받습니다. hear 를 주면 만들어진 데까지를
+        그 mp3 파일에 이어 써서 끝나기 전에 들을 수 있게 합니다."""
+        session = self.begin(song, duration, origin)
+        tape = live.LiveMp3(hear) if hear is not None else None
+        try:
+            return self._follow(session, duration, on_progress, tape, clock)
+        finally:
+            if tape is not None:
+                tape.close()
+
+    def _follow(self, session: str, duration: float | None, on_progress: Callable[[float, float], None],
+                tape: live.LiveMp3 | None, clock: Callable[[], float]) -> Rendered:
         seen, planned, heard, status = 0, duration or 0.0, 0.0, "running"
         deadline = clock() + RENDER_SECONDS
         while status not in DONE:
@@ -308,12 +414,17 @@ class Ace:
                 if event.get("event") == "metadata":
                     planned = float((event.get("metadata") or {}).get("duration") or planned)
                 elif event.get("event") == "audio":
-                    heard = event.get("end", 0) / event.get("sample_rate", 48000)
+                    end = event.get("end", 0)
+                    heard = end / event.get("sample_rate", live.SAMPLE_RATE)
+                    if tape is not None and end > tape.samples:
+                        try:
+                            tape.feed(self.pcm(session, tape.samples, end), end)
+                        except OSError:
+                            tape = None  # 미리 듣기만 멈추고 곡은 끝까지 만듭니다
                 elif event.get("event") == "error":
                     raise MakeError("make.ace_failed", reason=str(event.get("message", ""))[:200])
             status = page.get("status", status)
-            if planned:
-                on_progress(min(heard / planned, 1.0))
+            on_progress(heard, max(planned, heard))
             if status not in DONE:
                 make_way()
                 time.sleep(POLL_SECONDS)
@@ -368,9 +479,17 @@ class _Warm:
         self.ace: Ace | None = None
         self.watch: asyncio.Task | None = None
         self.stopping: asyncio.Task | None = None
+        self.rising: asyncio.Task | None = None
+        self.working = False  # 곡을 만드는 중이면 미리 올리지 않습니다
 
 
 _warm = _Warm()
+on_idle: Callable[[], Awaitable[None]] | None = None  # ACE 가 쉬다가 꺼진 뒤에 부릅니다. main 이 표지 그리기를 겁니다
+
+
+def card_in_use() -> bool:
+    """ACE 가 카드를 쓰고 있거나 곧 쓰는지입니다."""
+    return any((_warm.ace, _warm.rising, _warm.stopping))
 
 
 async def _settle() -> None:
@@ -398,10 +517,14 @@ async def _linger(ace: Ace) -> None:
         grace = YIELD_GRACE_SECONDS
     _warm.ace = _warm.watch = None
     await _stop(ace, grace)
+    if on_idle is not None and not _warm.working:
+        await on_idle()
 
 
 async def _take() -> Ace | None:
-    """켜 둔 ACE 가 살아 있으면 넘겨받습니다."""
+    """켜 둔 ACE 가 살아 있으면 넘겨받습니다. 미리 올리는 중이면 다 올라올 때까지 기다립니다."""
+    while _warm.rising is not None:
+        await asyncio.gather(asyncio.shield(_warm.rising), return_exceptions=True)
     ace, watch = _warm.ace, _warm.watch
     _warm.ace = _warm.watch = None
     if watch is not None:
@@ -421,6 +544,34 @@ def _keep(ace: Ace) -> None:
     _warm.watch = asyncio.create_task(_linger(ace))
 
 
+async def _rise(log_path: Path) -> None:
+    try:
+        if await asyncio.to_thread(comfy_busy):
+            return
+    except (OSError, ValueError):
+        pass  # ComfyUI 가 꺼져 있으면 비울 것도 없습니다
+    ace = Ace(log_path)
+    try:
+        await asyncio.to_thread(free_gpu)
+        await asyncio.to_thread(ace.start)
+    except BaseException as error:
+        await asyncio.shield(_stop(ace, YIELD_GRACE_SECONDS))
+        if not isinstance(error, (Yielded, MakeError, OSError)):
+            raise
+        return
+    _keep(ace)
+
+
+def warm(log_path: Path) -> bool:
+    """만들기 창을 열면 부릅니다. 무엇을 만들지 적는 동안 모델을 미리 올려, 만들기를 눌렀을 때 덜 기다리게 합니다.
+    ComfyUI 가 일하는 중이면 올리지 않고, 안 쓰면 _linger 가 곧 끕니다."""
+    if _warm.working or _warm.rising is not None or _warm.ace is not None or _warm.stopping is not None:
+        return False
+    _warm.rising = asyncio.create_task(_rise(log_path))
+    _warm.rising.add_done_callback(lambda _: setattr(_warm, "rising", None))
+    return True
+
+
 async def shutdown() -> None:
     """서버가 꺼질 때 켜 둔 ACE 도 끕니다."""
     ace = await _take()
@@ -429,13 +580,25 @@ async def shutdown() -> None:
 
 
 async def run_ace(song: Song, duration: float | None, log_path: Path,
-                  on_stage: Callable[[str], None], on_progress: Callable[[float], None]) -> Rendered:
+                  on_stage: Callable[[str], None], on_progress: Callable[[float, float], None],
+                  origin: Origin | None = None, hear: Path | None = None) -> Rendered:
     """켜 둔 ACE 가 있으면 그대로, 없으면 그래픽 카드를 비우고 띄워서 곡을 만듭니다.
     도중에 ComfyUI 에 일이 들어오면 ACE 를 바로 끄고 카드를 통째로 내줍니다. ComfyUI 가
     COMFY_QUIET_SECONDS 동안 조용해지면 처음부터 다시 만듭니다. 취소되거나 실패하면 ACE 를 끕니다."""
+    _warm.working = True
+    try:
+        return await _run_ace(song, duration, log_path, on_stage, on_progress, origin, hear)
+    finally:
+        _warm.working = False
+
+
+async def _run_ace(song: Song, duration: float | None, log_path: Path, on_stage: Callable[[str], None],
+                   on_progress: Callable[[float, float], None], origin: Origin | None, hear: Path | None) -> Rendered:
     quiet = 0.0
     for attempt in range(MAX_YIELDS + 1):
-        on_progress(0.0)
+        on_progress(0.0, 0.0)
+        if _warm.rising is not None:
+            on_stage("make.loading")
         ace = await _take()
         keep, grace = False, 60.0
         try:
@@ -446,7 +609,7 @@ async def run_ace(song: Song, duration: float | None, log_path: Path,
                 on_stage("make.loading")
                 await asyncio.to_thread(ace.start)
             on_stage("make.rendering")
-            rendered = await asyncio.to_thread(ace.render, song, duration, on_progress)
+            rendered = await asyncio.to_thread(ace.render, song, duration, on_progress, origin, hear)
             keep = LINGER_SECONDS > 0
             return rendered
         except Yielded:

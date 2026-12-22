@@ -15,16 +15,18 @@ import sqlite3
 import sys
 import time
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, HTTPException, Request
 
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, library, maker, messages, prompts, shares, suno_record, tags, themes, upload
+from . import auth, cover_art, library, live, maker, messages, prompts, shares, suno_record, tags, themes, upload
 from .messages import msg
 from .serving import ranged_file
 
@@ -57,10 +59,18 @@ running: dict[str, asyncio.subprocess.Process] = {}  # 진행 중인 작업 id �
 making: dict[str, asyncio.Task] = {}  # 만드는 중인 작업 id → 곡 만들기 작업
 
 
+def cover_version(track_id: str) -> int:
+    """표지는 오래 캐시하므로, 나중에 새로 그린 표지는 주소에 이 숫자를 붙여 새로 받게 합니다. 없으면 0 입니다."""
+    try:
+        return int((LIB / f"{track_id}.jpg").stat().st_mtime)
+    except FileNotFoundError:
+        return 0
+
+
 def track_json(row: sqlite3.Row, shared: frozenset[str] | set[str] = frozenset()) -> dict:
     return {
         "id": row["id"], "title": row["title"], "artist": row["artist"], "tags": row["tags"],
-        "duration": row["duration"], "cover": (LIB / f"{row['id']}.jpg").exists(),
+        "duration": row["duration"], "cover": cover_version(row["id"]) > 0, "cover_version": cover_version(row["id"]),
         "liked": bool(row["liked"]), "added": row["added"], "source": row["source"],
         "lyrics": bool(row["lyrics"]), "shared": row["id"] in shared,
     }
@@ -121,33 +131,113 @@ async def record(job: dict) -> None:
         persist(job, status="failed", detail=messages.from_wire(match.group(3)) if match else "\n".join(lines[-3:])[:300])
 
 
-async def make_song(job: dict) -> None:
-    """GLM 이 곡을 쓰고 ACE 가 소리를 만든 뒤 보관함에 넣습니다. 단계는 작업 설명에, 진행률은 소리 길이로 보여 줍니다."""
-    persist(job, status="making", progress=0.0, detail=msg("make.writing"))
+# 화면이 진행 막대를 단계별로 나눠 보여 주려고 씁니다. 앞의 두 단계는 끝이 언제인지 몰라 퍼센트를 내지 않습니다.
+STAGES = {"make.writing": "writing", "make.painting": "preparing", "make.waiting_gpu": "preparing",
+          "make.yielded": "preparing", "make.loading": "preparing", "make.rendering": "composing",
+          "make.sounding": "sounding"}
+
+
+def enter(job: dict, code: str) -> None:
+    persist(job, detail=msg(code), stage=STAGES[code])
+
+
+async def compose(job: dict) -> tuple[maker.Song, maker.Origin | None]:
+    """만들 곡의 글을 GLM 에게 받습니다. 늘이기와 리믹스는 원래 곡의 가락을 악보로 넘기고 글만 새로 씁니다."""
     request = job["request"]
-    song = await asyncio.to_thread(maker.write_song, request.get("idea", ""), request.get("lyrics", ""),
-                                   bool(request.get("instrumental")), request.get("brief", ""))
+    if not request.get("mode"):
+        song = await asyncio.to_thread(
+            maker.write_song, request.get("idea", ""), request.get("lyrics", ""), bool(request.get("instrumental")),
+            request.get("brief", ""), request.get("duration"))
+        return song, None
+    base = tags.read(find_track_file(request["origin"]))
+    origin = await asyncio.to_thread(find_origin, request["mode"], request["origin"], request.get("duration"))
+    title, caption, lyrics = (base.get(key, "") for key in (tags.TITLE, tags.GENRE, tags.LYRICS))
+    if origin.kind == "remix":
+        brief = (f'A remix of "{title}". It originally sounded like this: {caption}\n'
+                 "Keep the words, and write a caption for a clearly different sound: another genre, other instruments "
+                 f"and another energy, following the request. Give it a new title.\n{request.get('brief', '')}")
+        return await asyncio.to_thread(maker.write_song, request.get("idea", ""), lyrics, False, brief), origin
+    instrumental = not any(line.strip() and not line.strip().startswith("[") for line in lyrics.splitlines())
+    brief = (f'A longer version of "{title}". These are its lyrics now:\n{lyrics}\n\n'
+             f"Write the lyrics for these sections, in this order: {', '.join(maker.section_names(origin.score))}. "
+             "Keep the existing words where they are, and write new words of the same line lengths only for the added "
+             "sections; a returning chorus keeps its words. Keep the title and the language.")
+    longer = await asyncio.to_thread(maker.write_song, request.get("idea", "") or "Make it longer.", "", instrumental, brief)
+    return replace(longer, title=title, caption=caption, scene=""), origin
+
+
+async def paint_first(job: dict, song: maker.Song) -> bytes | None:
+    """ACE 가 카드를 쓰기 전이라면 표지부터 그려, 기다리는 동안 보여 줍니다. 이미 켜져 있으면 곡이 끝난 뒤에 그립니다."""
+    if job["request"].get("mode") == "extend":
+        old = find_track_file(job["request"]["origin"]).with_suffix(".jpg")
+        image = old.read_bytes() if old.exists() else None
+    elif maker.card_in_use() or not song.scene:
+        return None
+    else:
+        enter(job, "make.painting")
+        painted = await asyncio.to_thread(cover_art.paint, song.scene, secrets.randbelow(2**31))
+        image = await asyncio.to_thread(upload.to_jpeg, painted) if painted else None
+    if image is not None:
+        job_cover(job["id"]).write_bytes(image)
+        persist(job, cover=True)
+    return image
+
+
+async def make_song(job: dict) -> None:
+    """곡을 쓰고 표지를 그린 뒤 ACE 가 소리를 만들면 보관함에 넣습니다. 소리는 만들어지는 대로 들을 수 있습니다."""
+    persist(job, status="making", progress=0.0, heard=0.0, detail=msg("make.writing"), stage="writing")
+    song, origin = await compose(job)
     persist(job, title=song.title)
+    cover = await paint_first(job, song)
 
-    def stage(code: str) -> None:
-        persist(job, detail=msg(code))
+    def progress(heard: float, planned: float) -> None:
+        if heard > 0 and job["stage"] != "sounding":
+            enter(job, "make.sounding")
+        job.update(heard=round(heard, 1), duration=round(planned, 1) or None,
+                   progress=round(heard / planned, 3) if planned else 0.0)
 
-    def progress(fraction: float) -> None:
-        job["progress"] = round(0.05 + 0.9 * fraction, 3)
-
+    request = job["request"]
     log = Path(maker.ACE_LOG) if maker.ACE_LOG else LIB / ".ace.log"
-    rendered = await maker.run_ace(song, request.get("duration"), log, stage, progress)
+    rendered = await maker.run_ace(song, request.get("duration"), log, lambda code: enter(job, code), progress,
+                                   origin=origin, hear=job_live(job["id"]))
     track_id = f"ace-{job['id']}"
     part = LIB / f".{track_id}.mp3"  # 점으로 시작하면 목록 동기화가 건너뜁니다
     part.write_bytes(rendered.mp3)
     part.replace(LIB / f"{track_id}.mp3")
-    cover = await asyncio.to_thread(upload.to_jpeg, rendered.cover) if rendered.cover else None
+    unpainted = cover is None and bool(song.scene)
+    if cover is None and rendered.cover:
+        cover = await asyncio.to_thread(upload.to_jpeg, rendered.cover)
     info = {tags.TITLE: song.title, tags.ARTIST: "Solo", tags.GENRE: song.caption,
             tags.LYRICS: song.lyrics, tags.SOURCE: "ace", tags.DURATION: f"{rendered.duration:.1f}"}
     if (theme := themes.BY_ID.get(request.get("theme", ""))) is not None:
         info[tags.ALBUM] = theme.name("ko")  # 같은 테마의 곡이 한 앨범으로 묶입니다
     library.save(LIB, track_id, info, cover)
-    persist(job, status="done", progress=1.0, detail="", track=track_id)
+    persist(job, status="done", progress=1.0, detail="", track=track_id, scene=song.scene if unpainted else "")
+
+
+async def paint_later() -> None:
+    """ACE 가 카드를 돌려주면, 표지를 못 그린 채 끝난 곡들의 표지를 그립니다."""
+    for job in [j for j in jobs if j.get("scene") and j["status"] == "done"]:
+        painted = await asyncio.to_thread(cover_art.paint, job["scene"], secrets.randbelow(2**31))
+        image = await asyncio.to_thread(upload.to_jpeg, painted) if painted else None
+        if image is None:
+            return  # 카드가 바쁘면 다음에 ACE 가 꺼질 때 다시 해 봅니다
+        audio = library.find_audio(LIB, job["track"])
+        if audio is not None:
+            audio.with_suffix(".jpg").write_bytes(image)
+            library.save(LIB, job["track"], {}, image)
+        persist(job, scene="")
+
+
+maker.on_idle = paint_later
+
+
+def find_origin(mode: str, track_id: str, target: float | None = None) -> maker.Origin:
+    found = tags.read(find_track_file(track_id))
+    try:
+        return maker.find_origin(mode, found.get(tags.GENRE, ""), tags.number(found.get(tags.DURATION)), target)
+    except maker.MakeError as error:
+        raise SoloError(409, error.code) from error
 
 
 async def run_job(job: dict) -> None:
@@ -185,10 +275,20 @@ def persist(job: dict, **changes) -> None:
     library.save_job(LIB, job, MAX_JOBS_KEPT)
     if job["status"] not in ACTIVE:  # 다 끝난 곡은 보관함에 제 표지가 생기므로 미리 받은 표지를 치웁니다
         job_cover(job["id"]).unlink(missing_ok=True)
+        job_live(job["id"]).unlink(missing_ok=True)
 
 
 def job_cover(job_id: str) -> Path:
     return LIB / f".job-{job_id}.jpg"  # 점으로 시작해 목록 동기화가 건너뜁니다
+
+
+def job_live(job_id: str) -> Path:
+    return LIB / f".job-{job_id}.live.mp3"
+
+
+def making_job(track_id: str) -> dict | None:
+    """아직 만드는 중인 곡입니다. 끝난 뒤와 같은 곡 id 로 찾으므로 화면은 주소를 바꾸지 않아도 됩니다."""
+    return next((j for j in jobs if j["status"] == "making" and track_id == f"ace-{j['id']}"), None)
 
 
 peeks: set[asyncio.Task] = set()
@@ -238,6 +338,8 @@ def prompt_title(request: dict) -> str:
 
 def restore_jobs() -> None:
     """지난 기록을 불러오고, 끝내지 못한 작업은 처음부터 다시 대기열에 넣습니다. 녹음은 이어 붙일 수 없어서입니다."""
+    for leftover in LIB.glob(".job-*.live.mp3"):
+        leftover.unlink()  # 만들다 만 소리는 처음부터 다시 만듭니다
     # 예전 버전이 남긴 유튜브 받기 기록은 더 다루지 않으므로 불러오지 않습니다.
     jobs[:] = [j for j in library.load_jobs(LIB) if j.get("kind") in queues][-MAX_JOBS_KEPT:]
     for job in jobs:
@@ -306,6 +408,9 @@ def api_tracks(request: Request) -> Response:
 
 @app.get("/api/audio/{track_id}")
 def api_audio(track_id: str, request: Request):
+    if (job := making_job(track_id)) is not None and job.get("heard"):
+        return StreamingResponse(live.follow(job_live(job["id"]), lambda: job["status"] == "making"),
+                                 media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
     audio = find_track_file(track_id)
     return ranged_file(audio, request, "audio/mp4" if audio.suffix == ".m4a" else "audio/mpeg")
 
@@ -374,7 +479,8 @@ def api_info(track_id: str):
 
 @app.get("/api/cover/{track_id}")
 def api_cover(track_id: str):
-    cover = find_track_file(track_id).with_suffix(".jpg")
+    job = making_job(track_id)
+    cover = job_cover(job["id"]) if job else find_track_file(track_id).with_suffix(".jpg")
     if not cover.exists():
         raise HTTPException(404)
     return FileResponse(cover, headers={"Cache-Control": "private, max-age=604800"})
@@ -397,6 +503,8 @@ class MakeRequest(BaseModel):
     lyrics: str = ""
     instrumental: bool | None = None
     duration: float | None = None
+    mode: Literal["", "extend", "remix"] = ""
+    origin: str = ""  # 이어 만들거나 리믹스할 곡의 id
 
 
 MAKE_BATCH_MAX = 8  # 한 번에 대기열에 넣는 곡 수의 상한입니다
@@ -411,6 +519,8 @@ async def api_make(body: MakeRequest, http: Request) -> dict:
     theme = themes.BY_ID.get(body.theme) if body.theme else None
     if body.theme and theme is None:
         raise SoloError(400, "make.bad_theme")
+    if body.mode:
+        return remake(body, idea, http.state.who.account)
     if (not idea and theme is None) or len(idea) > maker.IDEA_MAX or len(body.lyrics) > maker.SONG_TEXT_MAX:
         raise SoloError(400, "make.bad_request", limit=maker.IDEA_MAX)
     if not 1 <= body.count <= MAKE_BATCH_MAX:
@@ -431,6 +541,39 @@ async def api_make(body: MakeRequest, http: Request) -> dict:
         ids.append(next(j for j in jobs if j["key"] == key)["id"])
     prompts.remember(LIB, account, idea=idea, lyrics=body.lyrics.strip(), theme=body.theme, instrumental=instrumental)
     return {"id": ids[0], "ids": ids}
+
+
+def remake(body: MakeRequest, idea: str, account: str) -> dict:
+    """만들어 둔 곡을 더 길게 잇거나 다른 소리로 바꿉니다. 원래 곡은 그대로 두고 새 곡을 만듭니다."""
+    found = tags.read(find_track_file(body.origin))
+    length = tags.number(found.get(tags.DURATION))
+    find_origin(body.mode, body.origin)  # ACE 가 원래 곡을 잃었으면 대기열에 넣기 전에 알립니다
+    theme = themes.BY_ID.get(body.theme)
+    if body.theme and theme is None:
+        raise SoloError(400, "make.bad_theme")
+    if body.mode == "remix":
+        duration = min(max(length, 10), 600)
+    elif body.duration is not None and max(length + 10, 10) <= body.duration <= 600:
+        duration = body.duration
+    else:
+        raise SoloError(400, "make.bad_extend")
+    if len(idea) > maker.IDEA_MAX or (body.mode == "remix" and not idea and not body.theme):
+        raise SoloError(400, "make.bad_request", limit=maker.IDEA_MAX)
+    brief = themes.brief_text(theme, themes.variations(theme, 1)[0], 0, 1) if theme else ""
+    request = {"idea": idea, "lyrics": "", "instrumental": False, "duration": duration, "theme": body.theme,
+               "brief": brief, "mode": body.mode, "origin": body.origin}
+    key = "make:" + secrets.token_hex(6)
+    enqueue("make", key, found.get(tags.TITLE, ""), request=request, account=account)
+    made = next(j for j in jobs if j["key"] == key)["id"]
+    return {"id": made, "ids": [made]}
+
+
+@app.post("/api/make/warm")
+async def api_make_warm() -> dict:
+    """만들기 창을 열 때 부릅니다. 적는 동안 음악 모델을 미리 올려 둡니다."""
+    if not maker.enabled():
+        raise SoloError(503, "make.unavailable")
+    return {"warming": maker.warm(Path(maker.ACE_LOG) if maker.ACE_LOG else LIB / ".ace.log")}
 
 
 @app.get("/api/prompts")

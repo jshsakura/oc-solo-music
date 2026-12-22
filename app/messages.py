@@ -163,9 +163,29 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "音楽モデルを読み込んでいます",
     },
     "make.rendering": {
-        "ko": "곡을 만드는 중입니다",
-        "en": "Making the song",
-        "ja": "曲を作っています",
+        "ko": "가락과 반주의 악보를 쓰는 중입니다",
+        "en": "Writing the melody and the score",
+        "ja": "メロディーと伴奏の楽譜を書いています",
+    },
+    "make.sounding": {
+        "ko": "앞부분부터 바로 들을 수 있습니다",
+        "en": "You can already listen from the start",
+        "ja": "最初の部分からもう聴けます",
+    },
+    "make.painting": {
+        "ko": "곡에 어울리는 표지를 그리는 중입니다",
+        "en": "Painting a cover for the song",
+        "ja": "曲に合うジャケットを描いています",
+    },
+    "make.no_origin": {
+        "ko": "이 곡의 악보가 서버에 남아 있지 않아 이어 만들거나 리믹스할 수 없습니다",
+        "en": "The score of this song is gone from the server, so it can't be extended or remixed",
+        "ja": "この曲の楽譜がサーバーに残っていないため、延長やリミックスはできません",
+    },
+    "make.bad_extend": {
+        "ko": "원래 곡보다 10초 이상 길게, 10분 안에서 정해 주세요",
+        "en": "Choose a length at least 10 seconds longer than the song, up to 10 minutes",
+        "ja": "元の曲より 10 秒以上長く、10 分以内で決めてください",
     },
     "make.glm_failed": {
         "ko": "가사를 쓰지 못했습니다: {reason}",

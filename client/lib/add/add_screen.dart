@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../make/make_draft.dart';
 import '../make/make_sheet.dart';
+import '../make/theme_art.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
@@ -19,10 +20,14 @@ class AddScreen extends StatefulWidget {
     required this.api,
     required this.watch,
     this.opened,
+    this.onHear,
   });
 
   final Api api;
   final JobsWatch watch;
+
+  /// 만드는 중인 곡을 재생 화면에서 듣게 합니다.
+  final ValueChanged<Job>? onHear;
 
   /// 추가 탭을 누를 때마다 값이 오릅니다. 그때 클립보드의 수노 주소를 입력칸에 넣습니다.
   final ValueListenable<int>? opened;
@@ -253,6 +258,9 @@ class _AddScreenState extends State<AddScreen> {
                 job: w.running,
                 waiting: w.waiting,
                 onCancel: () => w.running == null ? null : w.cancel(w.running!),
+                onHear: widget.onHear == null || w.running == null
+                    ? null
+                    : () => widget.onHear!(w.running!),
               ),
               LoadSwitch(
                 loading: !w.loaded,
@@ -674,21 +682,8 @@ class _MakeCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Palette.butter,
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.music_note_rounded,
-                    size: 24,
-                    color: Palette.ink,
-                  ),
-                ),
-                const SizedBox(width: 12),
+                const _SleeveFan(),
+                const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -717,4 +712,47 @@ class _MakeCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 만들기 카드 앞에 겹쳐 놓은 재킷 세 장입니다.
+class _SleeveFan extends StatelessWidget {
+  const _SleeveFan();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 92,
+    height: 64,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        for (final (id, x, turn) in const [
+          ('drive', -18.0, -.16),
+          ('sleep', 18.0, .16),
+          ('citypop', 0.0, 0.0),
+        ])
+          Transform.translate(
+            offset: Offset(x, 0),
+            child: Transform.rotate(
+              angle: turn,
+              child: Container(
+                width: 52,
+                height: 52,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x40161A1A),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: ThemeArt(id: id, size: 52),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

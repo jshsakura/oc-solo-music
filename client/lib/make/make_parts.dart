@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/motion.dart';
 import 'make_draft.dart';
@@ -76,7 +77,7 @@ class MakeField extends StatelessWidget {
   );
 }
 
-/// 테마 재킷을 옆으로 늘어놓습니다. 고른 재킷은 위로 살짝 뽑힙니다.
+/// 테마 재킷을 옆으로 늘어놓습니다. 고른 재킷에는 노란 테두리와 체크가 붙습니다.
 class ThemeRail extends StatelessWidget {
   const ThemeRail({
     super.key,
@@ -84,6 +85,8 @@ class ThemeRail extends StatelessWidget {
     required this.picked,
     required this.onPick,
   });
+
+  static const _side = 116.0;
 
   final List<MakeTheme> themes;
   final String picked;
@@ -93,62 +96,162 @@ class ThemeRail extends StatelessWidget {
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     physics: const ClampingScrollPhysics(),
-    padding: const EdgeInsets.symmetric(horizontal: 14),
+    padding: const EdgeInsets.symmetric(horizontal: 20),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final t in themes)
-          Semantics(
-            button: true,
-            selected: picked == t.id,
-            child: Pressable(
-              key: Key('make-theme-${t.id}'),
-              scale: .94,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onPick(t);
-              },
-              child: _sleeve(context, t, picked == t.id),
+        for (final (i, t) in themes.indexed)
+          Padding(
+            padding: EdgeInsets.only(left: i == 0 ? 0 : 10),
+            child: Semantics(
+              button: true,
+              selected: picked == t.id,
+              child: Pressable(
+                key: Key('make-theme-${t.id}'),
+                scale: .95,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onPick(t);
+                },
+                child: _sleeve(context, t, picked == t.id),
+              ),
             ),
           ),
       ],
     ),
   );
 
-  Widget _sleeve(BuildContext context, MakeTheme t, bool on) => SizedBox(
-    width: 88,
-    child: Column(
+  Widget _sleeve(BuildContext context, MakeTheme t, bool on) => Container(
+    width: _side,
+    height: _side,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+    foregroundDecoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(12),
+      border: on ? Border.all(color: Palette.butter, width: 4) : null,
+    ),
+    child: Stack(
+      fit: StackFit.expand,
       children: [
-        AnimatedContainer(
-          duration: Duration(milliseconds: reducedMotion(context) ? 0 : 200),
-          curve: Curves.easeOutCubic,
-          margin: EdgeInsets.only(top: on ? 0 : 6, bottom: on ? 6 : 0),
-          width: 76,
-          height: 76,
-          padding: const EdgeInsets.all(3),
+        ThemeArt(id: t.id, size: _side),
+        const DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: on ? Palette.ink : Colors.transparent,
-              width: 2,
+            gradient: LinearGradient(
+              begin: Alignment.center,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x00000000), Color(0xBF000000)],
             ),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(7),
-            child: ThemeArt(id: t.id),
+        ),
+        Positioned(
+          left: 11,
+          right: 8,
+          bottom: 9,
+          child: Text(
+            t.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          t.name,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: on ? FontWeight.w700 : FontWeight.w400,
-            color: on ? Palette.ink : Palette.secondary,
+        if (on)
+          const Positioned(
+            top: 9,
+            right: 9,
+            child: CircleAvatar(
+              radius: 11,
+              backgroundColor: Palette.butter,
+              child: Icon(Icons.check_rounded, size: 16, color: Palette.ink),
+            ),
           ),
+      ],
+    ),
+  );
+}
+
+/// 사진 위에 놓는 닫기 단추입니다.
+class SheetClose extends StatelessWidget {
+  const SheetClose({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: const Key('make-close'),
+    tooltip: S.of(context).makeClose,
+    style: IconButton.styleFrom(
+      backgroundColor: const Color(0x5916161A),
+      minimumSize: const Size.square(44),
+    ),
+    onPressed: () => Navigator.of(context).maybePop(),
+    icon: const Icon(Icons.close_rounded, color: Colors.white),
+  );
+}
+
+/// 창 아래에 늘 보이는 만들기 단추입니다. 실패하면 바로 위에 까닭을 적습니다.
+class SheetFooter extends StatelessWidget {
+  const SheetFooter({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.busy = false,
+    this.error,
+  });
+
+  final String label;
+  final String? error;
+  final bool busy;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      12,
+      20,
+      12 + MediaQuery.paddingOf(context).bottom,
+    ),
+    decoration: const BoxDecoration(
+      color: Palette.ground,
+      border: Border(top: BorderSide(color: Palette.line)),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              error!,
+              style: const TextStyle(fontSize: 13, color: Palette.bad),
+            ),
+          ),
+        FilledButton(
+          key: const Key('make-send'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Palette.butter,
+            foregroundColor: Palette.ink,
+            disabledBackgroundColor: Palette.sunk,
+            disabledForegroundColor: Palette.secondary,
+            minimumSize: const Size.fromHeight(56),
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          onPressed: onPressed,
+          child: busy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: Palette.ink,
+                  ),
+                )
+              : Text(label),
         ),
       ],
     ),

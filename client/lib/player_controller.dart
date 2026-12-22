@@ -121,7 +121,7 @@ class PlayerController extends ChangeNotifier {
             id: track.id,
             title: track.title,
             artist: track.artist,
-            artUri: track.hasCover ? api.coverUri(track.id) : null,
+            artUri: track.hasCover ? api.coverUri(track) : null,
             artHeaders: auth,
           ),
         ),
@@ -130,7 +130,7 @@ class PlayerController extends ChangeNotifier {
         showNowPlaying(
           title: track.title,
           artist: track.artist,
-          artwork: track.hasCover ? api.coverUri(track.id) : null,
+          artwork: track.hasCover ? api.coverUri(track) : null,
         );
       }
       if (play) unawaited(_player.play());

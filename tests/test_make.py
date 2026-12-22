@@ -1,6 +1,7 @@
 """곡 만들기: GLM 의 답 읽기, 그래픽 카드 비우기, ACE 진행률, 그리고 대기열을 거쳐 보관함에 들어가는 흐름입니다."""
 
 import asyncio
+import json
 import subprocess
 import time
 
@@ -30,7 +31,7 @@ class CountingAce:
     def alive(self):
         return self.up
 
-    def render(self, song, duration, on_progress):
+    def render(self, song, duration, on_progress, origin=None, hear=None):
         return maker.Rendered(b"MP3", None, 30.0)
 
     def stop(self, grace=60):
@@ -151,9 +152,9 @@ def test_render_reports_progress_by_audio_heard_and_fetches_the_mp3(monkeypatch,
     monkeypatch.setattr(maker, "POLL_SECONDS", 0)
     seen = []
 
-    rendered = maker.Ace(tmp_path / "ace.log").render(maker.Song("T", "Rock", "", "en"), None, seen.append)
+    rendered = maker.Ace(tmp_path / "ace.log").render(maker.Song("T", "Rock", "", "en"), None, lambda *at: seen.append(at))
 
-    assert seen == [0.5, 1.0]
+    assert seen == [(5.0, 10.0), (10.0, 10.0)]
     assert (rendered.mp3, rendered.cover, rendered.duration) == (b"MP3", b"PNG", 10.0)
 
 
@@ -170,7 +171,7 @@ def test_render_gives_way_when_comfyui_gets_a_job(monkeypatch, tmp_path):
     monkeypatch.setattr(maker, "POLL_SECONDS", 0)
 
     with pytest.raises(maker.Yielded):
-        maker.Ace(tmp_path / "ace.log").render(maker.Song("T", "Rock", "", "en"), None, lambda _: None)
+        maker.Ace(tmp_path / "ace.log").render(maker.Song("T", "Rock", "", "en"), None, lambda *_: None)
 
 
 def test_a_song_that_gave_way_starts_over_after_comfyui_is_done(monkeypatch, tmp_path):
@@ -184,7 +185,7 @@ def test_a_song_that_gave_way_starts_over_after_comfyui_is_done(monkeypatch, tmp
         def start(self):
             pass
 
-        def render(self, song, duration, on_progress):
+        def render(self, song, duration, on_progress, origin=None, hear=None):
             outcome = next(renders)
             if isinstance(outcome, Exception):
                 raise outcome
@@ -198,7 +199,7 @@ def test_a_song_that_gave_way_starts_over_after_comfyui_is_done(monkeypatch, tmp
     stages = []
 
     rendered = asyncio.run(maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
-                                         stages.append, lambda _: None))
+                                         stages.append, lambda *_: None))
 
     assert rendered.mp3 == b"MP3"
     assert stages == ["make.waiting_gpu", "make.loading", "make.rendering",
@@ -222,7 +223,7 @@ def test_a_song_that_keeps_giving_way_gives_up(monkeypatch, tmp_path):
 
     with pytest.raises(maker.MakeError) as failure:
         asyncio.run(maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
-                                  lambda _: None, lambda _: None))
+                                  lambda _: None, lambda *_: None))
     assert failure.value.code == "make.gpu_busy"
 
 
@@ -248,7 +249,7 @@ def make_client(lib, monkeypatch):
     from tests.conftest import make_client as build
 
     monkeypatch.setattr(maker, "enabled", lambda: True)
-    monkeypatch.setattr(maker, "write_song", lambda idea, lyrics="", instrumental=False, brief="":
+    monkeypatch.setattr(maker, "write_song", lambda idea, lyrics="", instrumental=False, brief="", duration=None:
                         maker.Song("비 오는 오후", "Jazz piano, brushed drums", "[Verse 1]\n빗소리", "ko"))
     return lambda: build(lib, monkeypatch)
 
@@ -257,11 +258,11 @@ def test_made_song_lands_in_the_library_with_its_lyrics_and_style(make_client, m
     mp3 = sine_mp3(tmp_path)
     stages = []
 
-    async def fake_ace(song, duration, log_path, on_stage, on_progress):
+    async def fake_ace(song, duration, log_path, on_stage, on_progress, origin=None, hear=None):
         on_stage("make.waiting_gpu")
         on_stage("make.rendering")
         stages.append(song.title)
-        on_progress(0.5)
+        on_progress(0.5, 1.0)
         return maker.Rendered(mp3, None, 1.0)
 
     monkeypatch.setattr(maker, "run_ace", fake_ace)
@@ -280,7 +281,7 @@ def test_made_song_lands_in_the_library_with_its_lyrics_and_style(make_client, m
 
 
 def test_failed_making_shows_the_reason_and_can_be_retried(make_client, monkeypatch):
-    async def broken_ace(song, duration, log_path, on_stage, on_progress):
+    async def broken_ace(song, duration, log_path, on_stage, on_progress, origin=None, hear=None):
         raise maker.MakeError("make.gpu_busy")
 
     monkeypatch.setattr(maker, "run_ace", broken_ace)
@@ -297,7 +298,7 @@ def test_failed_making_shows_the_reason_and_can_be_retried(make_client, monkeypa
 def test_cancelling_a_song_being_made_stops_ace(make_client, monkeypatch):
     stopped = []
 
-    async def slow_ace(song, duration, log_path, on_stage, on_progress):
+    async def slow_ace(song, duration, log_path, on_stage, on_progress, origin=None, hear=None):
         on_stage("make.rendering")
         try:
             await asyncio.sleep(60)
@@ -335,7 +336,7 @@ def test_queued_songs_reuse_the_running_ace_and_it_stops_when_idle(monkeypatch, 
 
     async def two_songs_then_idle():
         for _ in range(2):
-            await maker.run_ace(song, None, tmp_path / "ace.log", lambda _: None, lambda _: None)
+            await maker.run_ace(song, None, tmp_path / "ace.log", lambda _: None, lambda *_: None)
         warm_between = CountingAce.stopped
         await asyncio.sleep(0.2)
         return warm_between
@@ -356,7 +357,7 @@ def test_an_idle_ace_gives_the_card_to_comfyui_at_once(monkeypatch, tmp_path):
 
     async def one_song_then_a_photo():
         await maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log",
-                            lambda _: None, lambda _: None)
+                            lambda _: None, lambda *_: None)
         await asyncio.sleep(0.2)
 
     asyncio.run(one_song_then_a_photo())
@@ -415,7 +416,7 @@ def test_brief_asks_each_song_of_a_batch_to_stand_apart():
 
 
 def test_a_theme_alone_is_enough_and_fills_in_its_defaults(make_client, monkeypatch):
-    async def never_done(*_):
+    async def never_done(*_, **__):
         await asyncio.Event().wait()
 
     monkeypatch.setattr(maker, "run_ace", never_done)
@@ -434,7 +435,7 @@ def test_a_theme_alone_is_enough_and_fills_in_its_defaults(make_client, monkeypa
 def test_a_made_song_reports_its_track_and_joins_its_theme_album(make_client, monkeypatch, tmp_path):
     mp3 = sine_mp3(tmp_path)
 
-    async def fake_ace(song, duration, log_path, on_stage, on_progress):
+    async def fake_ace(song, duration, log_path, on_stage, on_progress, origin=None, hear=None):
         return maker.Rendered(mp3, None, 1.0)
 
     monkeypatch.setattr(maker, "run_ace", fake_ace)
@@ -473,3 +474,246 @@ def test_bad_theme_requests_are_refused(make_client, body, code):
 def test_unknown_job_is_404(make_client):
     with make_client() as c:
         assert c.get("/api/jobs/nope").status_code == 404
+
+
+# ---------------------------------------------------------------- 단계, 미리 듣기, 늘이기와 리믹스
+
+SCORE = """X:1
+M:4/4
+V: Vocal clef=treble
+V: Ins clef=treble
+K:C
+% intro
+V: Vocal
+z32|z32|
+V: Ins
+Z|Z|
+% verse
+V: Vocal
+c32|c32|c32|c32|
+V: Ins
+Z|Z|Z|Z|
+% chorus
+V: Vocal
+g32|g32|g32|g32|
+V: Ins
+Z|Z|Z|Z|
+% outro
+V: Vocal
+z32|z32|
+V: Ins
+Z|Z|
+"""
+
+
+def test_a_longer_score_keeps_its_opening_and_ending_and_repeats_the_middle():
+    longer = maker.lengthen(SCORE, 2)
+
+    assert maker.section_names(longer) == ["intro", "verse", "chorus", "verse", "chorus", "verse", "outro"]
+    assert longer.startswith("X:1\nM:4/4\n")
+    assert maker.lengthen(SCORE, 1) == SCORE
+
+
+def ace_library(tmp_path, monkeypatch, caption, seconds):
+    folder = tmp_path / "_ace" / "versions" / "abc"
+    folder.mkdir(parents=True)
+    (folder / "session.json").write_text(json.dumps(
+        {"id": "abc", "status": "complete", "options": {"caption": caption}, "samples": int(seconds * 48000)}))
+    (folder / "events.jsonl").write_text(
+        json.dumps({"event": "abc", "text": "X:1\n% in"}) + "\n" + json.dumps({"event": "abc", "text": SCORE}) + "\n")
+    monkeypatch.setattr(maker, "ACE_OUT", str(tmp_path / "_ace"))
+
+
+def test_the_score_of_a_song_is_found_by_its_style_and_length(tmp_path, monkeypatch):
+    ace_library(tmp_path, monkeypatch, "Jazz", 30)
+
+    assert maker.find_origin("remix", "Jazz", 30.1).score == SCORE
+    with pytest.raises(maker.MakeError) as missing:
+        maker.find_origin("remix", "Jazz", 45)
+    assert missing.value.code == "make.no_origin"
+
+
+def make_one(c, mp3, monkeypatch):
+    async def fake_ace(song, duration, log_path, on_stage, on_progress, origin=None, hear=None):
+        fake_ace.asked = (song, duration, origin)
+        return maker.Rendered(mp3, None, 1.0)
+
+    monkeypatch.setattr(maker, "run_ace", fake_ace)
+    made = c.post("/api/make", json={"idea": "비 오는 날"}).json()["id"]
+    wait_for(c, lambda j: j["status"] == "done")
+    return f"ace-{made}", fake_ace
+
+
+def test_a_remix_keeps_the_score_and_a_longer_version_stretches_it(make_client, monkeypatch, tmp_path):
+    ace_library(tmp_path, monkeypatch, "Jazz piano, brushed drums", 1.0)
+    with make_client() as c:
+        track, ace = make_one(c, sine_mp3(tmp_path), monkeypatch)
+
+        assert c.post("/api/make", json={"mode": "remix", "origin": track, "idea": "로파이로"}).status_code == 200
+        wait_for(c, lambda j: j["status"] == "done" and j["request"].get("mode") == "remix")
+        remix = ace.asked
+        assert c.post("/api/make", json={"mode": "extend", "origin": track, "duration": 20}).status_code == 200
+        wait_for(c, lambda j: j["status"] == "done" and j["request"].get("mode") == "extend")
+        longer = ace.asked
+        count = len(c.get("/api/tracks").json())
+
+    assert (remix[1], remix[2].kind, remix[2].score) == (10, "remix", SCORE)
+    assert (longer[1], longer[2].kind) == (20, "extend")
+    assert len(maker.section_names(longer[2].score)) > len(maker.section_names(SCORE))
+    assert count == 3  # 원래 곡은 그대로 있습니다
+
+
+@pytest.mark.parametrize("body, code", [
+    ({"mode": "extend", "duration": 5}, "make.bad_extend"),
+    ({"mode": "extend", "duration": 700}, "make.bad_extend"),
+    ({"mode": "extend"}, "make.bad_extend"),
+    ({"mode": "remix"}, "make.bad_request"),
+])
+def test_remakes_out_of_bounds_are_refused(make_client, monkeypatch, tmp_path, body, code):
+    ace_library(tmp_path, monkeypatch, "Jazz piano, brushed drums", 1.0)
+    with make_client() as c:
+        track, _ = make_one(c, sine_mp3(tmp_path), monkeypatch)
+        reply = c.post("/api/make", json={**body, "origin": track})
+
+    assert reply.json()["code"] == code
+
+
+def test_a_song_without_its_score_can_not_be_remixed(make_client, monkeypatch, tmp_path):
+    monkeypatch.setattr(maker, "ACE_OUT", str(tmp_path / "_nothing"))
+    with make_client() as c:
+        track, _ = make_one(c, sine_mp3(tmp_path), monkeypatch)
+        reply = c.post("/api/make", json={"mode": "remix", "origin": track, "idea": "x"})
+
+    assert (reply.status_code, reply.json()["code"]) == (409, "make.no_origin")
+
+
+def test_the_part_already_made_can_be_heard_before_the_song_is_done(make_client, monkeypatch, tmp_path):
+    mp3 = sine_mp3(tmp_path)
+
+    async def two_halves(song, duration, log_path, on_stage, on_progress, origin=None, hear=None):
+        on_stage("make.rendering")
+        hear.write_bytes(b"first half ")
+        on_progress(4.0, 10.0)
+        await asyncio.sleep(0.6)
+        with hear.open("ab") as live:
+            live.write(b"second half")
+        await asyncio.sleep(0.6)
+        return maker.Rendered(mp3, None, 1.0)
+
+    monkeypatch.setattr(maker, "run_ace", two_halves)
+    with make_client() as c:
+        made = c.post("/api/make", json={"idea": "x"}).json()["id"]
+        job = wait_for(c, lambda j: j["heard"] > 0)
+        live = c.get(f"/api/audio/ace-{made}")
+        wait_for(c, lambda j: j["status"] == "done")
+        whole = c.get(f"/api/audio/ace-{made}")
+
+    assert (job["stage"], job["heard"], job["duration"], job["progress"]) == ("sounding", 4.0, 10.0, 0.4)
+    assert live.content == b"first half second half"
+    assert live.headers["cache-control"] == "no-store"
+    assert len(whole.content) >= len(mp3) // 2 and whole.content != live.content
+    assert not list(tmp_path.rglob("*.live.mp3"))
+
+
+def test_live_audio_becomes_a_playable_mp3_while_it_grows(tmp_path):
+    from app import live
+
+    tape = live.LiveMp3(tmp_path / "live.mp3")
+    tape.feed(b"\0" * 48000 * 8 * 3, 48000 * 3)
+    deadline = time.monotonic() + 5
+    while (tmp_path / "live.mp3").stat().st_size < 48000 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    before_the_end = (tmp_path / "live.mp3").stat().st_size
+    tape.close()
+
+    assert before_the_end >= 48000  # 192kbps 로 2초가 넘습니다
+    length = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                             str(tmp_path / "live.mp3")], capture_output=True, text=True, check=True).stdout
+    assert 2.8 < float(length) < 3.3
+
+
+def test_the_cover_is_painted_before_the_model_loads(make_client, monkeypatch, tmp_path):
+    from app import cover_art
+
+    painted = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1",
+                              "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True, check=True).stdout
+    monkeypatch.setattr(maker, "write_song", lambda *_: maker.Song("T", "Rock", "la", "en", "a red door"))
+    monkeypatch.setattr(cover_art, "paint", lambda scene, seed: painted if scene == "a red door" else None)
+    seen = {}
+
+    async def look(song, duration, log_path, on_stage, on_progress, origin=None, hear=None):
+        await asyncio.sleep(0.4)
+        return maker.Rendered(sine_mp3(tmp_path), b"ace cover", 1.0)
+
+    monkeypatch.setattr(maker, "run_ace", look)
+    with make_client() as c:
+        made = c.post("/api/make", json={"idea": "x"}).json()["id"]
+        wait_for(c, lambda j: j.get("cover"))
+        seen["early"] = c.get(f"/api/cover/ace-{made}").status_code
+        wait_for(c, lambda j: j["status"] == "done")
+        seen["track"] = c.get("/api/tracks").json()[0]
+
+    assert seen["early"] == 200
+    assert seen["track"]["cover"] and seen["track"]["cover_version"] > 0
+
+
+def test_opening_the_make_sheet_loads_the_model_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(maker, "Ace", CountingAce)
+    monkeypatch.setattr(CountingAce, "started", 0)
+    monkeypatch.setattr(maker, "free_gpu", lambda quiet=0: None)
+    monkeypatch.setattr(maker, "comfy_busy", lambda: False)
+    monkeypatch.setattr(maker, "LINGER_SECONDS", 60)
+    monkeypatch.setattr(maker, "COMFY_URL", "")
+
+    async def open_twice_then_make():
+        first, second = maker.warm(tmp_path / "ace.log"), maker.warm(tmp_path / "ace.log")
+        await maker.run_ace(maker.Song("T", "Rock", "", "en"), None, tmp_path / "ace.log", lambda _: None, lambda *_: None)
+        await maker.shutdown()
+        return first, second
+
+    assert asyncio.run(open_twice_then_make()) == (True, False)
+    assert CountingAce.started == 1
+
+
+def test_the_model_is_not_loaded_ahead_while_comfyui_works(monkeypatch, tmp_path):
+    monkeypatch.setattr(maker, "Ace", CountingAce)
+    monkeypatch.setattr(CountingAce, "started", 0)
+    monkeypatch.setattr(maker, "comfy_busy", lambda: True)
+
+    async def open_sheet():
+        maker.warm(tmp_path / "ace.log")
+        await maker._warm.rising
+
+    asyncio.run(open_sheet())
+    assert CountingAce.started == 0
+
+
+def test_a_song_is_finished_even_if_listening_ahead_breaks(monkeypatch, tmp_path):
+    pages = iter([{"status": "running", "events": [{"seq": 1, "event": "audio", "end": 48000}]},
+                  {"status": "complete", "events": [{"seq": 2, "event": "audio", "end": 96000}]}])
+
+    def no_pcm(self, session, start, end):
+        raise OSError("gone")
+
+    class Reply:
+        headers = type("H", (), {"get_content_maintype": lambda _: "image"})()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b"DATA"
+
+    monkeypatch.setattr(maker, "_http", lambda url, body=None, timeout=30: {"id": "s1"} if body else next(pages))
+    monkeypatch.setattr(maker, "make_way", lambda: None)
+    monkeypatch.setattr(maker, "POLL_SECONDS", 0)
+    monkeypatch.setattr(maker.Ace, "pcm", no_pcm)
+    monkeypatch.setattr(maker.urllib.request, "urlopen", lambda url, timeout=0: Reply())
+
+    rendered = maker.Ace(tmp_path / "ace.log").render(maker.Song("T", "Rock", "", "en"), 2, lambda *_: None,
+                                                      hear=tmp_path / "live.mp3")
+
+    assert (rendered.mp3, rendered.duration) == (b"DATA", 2.0)

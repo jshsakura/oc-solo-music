@@ -85,6 +85,20 @@ abstract class S {
   String get download;
   String get menuPlay;
   String get menuMore;
+  String get menuExtend;
+  String get menuRemix;
+  String get extendNote;
+  String get remixNote;
+  String get extendTo;
+  String get extendSubmit;
+  String get remixSubmit;
+  String get remixHint;
+  String get makeLength;
+  String get lengthAuto;
+  String get hearNow;
+  String lengthOf(int seconds);
+  String makeStep(MakeStep step);
+  String makeStepShort(MakeStep step);
   String get menuShare;
   String get shareNote;
   String get shareOnNote;
@@ -353,6 +367,41 @@ class _Ko extends S {
   @override
   String get menuMore => '더 보기';
   @override
+  String get menuExtend => '더 길게 만들기';
+  @override
+  String get menuRemix => '리믹스';
+  @override
+  String get extendNote =>
+      '같은 가락으로 더 긴 버전을 새로 부릅니다. 늘어난 부분의 가사는 새로 쓰고, 원래 곡은 그대로 둡니다';
+  @override
+  String get remixNote => '가락과 가사는 두고 장르와 악기를 바꿉니다. 원래 곡은 그대로 둡니다';
+  @override
+  String get extendTo => '늘릴 길이';
+  @override
+  String get extendSubmit => '긴 버전 만들기';
+  @override
+  String get remixSubmit => '리믹스 만들기';
+  @override
+  String get remixHint => '예: 느린 재즈로, 여자 보컬';
+  @override
+  String get makeLength => '곡 길이';
+  @override
+  String get lengthAuto => '알아서';
+  @override
+  String get hearNow => '듣기';
+  @override
+  String lengthOf(int seconds) {
+    final (m, r) = (seconds ~/ 60, seconds % 60);
+    return [if (m > 0) '$m분', if (r > 0 || m == 0) '$r초'].join(' ');
+  }
+
+  @override
+  String makeStep(MakeStep step) =>
+      const ['가사를 쓰는 중', '음악 모델을 준비하는 중', '악보를 쓰는 중', '소리를 만드는 중'][step.index];
+  @override
+  String makeStepShort(MakeStep step) =>
+      const ['가사', '준비', '악보', '소리'][step.index];
+  @override
   String get menuShare => '공유';
   @override
   String get shareNote =>
@@ -520,7 +569,7 @@ class _Ko extends S {
     '신나는 박자',
   ];
   @override
-  String makingPct(int p) => '만드는 중 $p%';
+  String makingPct(int p) => '소리 만드는 중 $p%';
   // 올리기
   @override
   String get uploadTitle => '파일 올리기';
@@ -787,6 +836,46 @@ class _En extends S {
   @override
   String get menuMore => 'More';
   @override
+  String get menuExtend => 'Make it longer';
+  @override
+  String get menuRemix => 'Remix';
+  @override
+  String get extendNote =>
+      'A longer version is sung again on the same melody, with new words for the added parts. The original stays as it is';
+  @override
+  String get remixNote =>
+      'Keeps the melody and words, and changes the genre and instruments. The original stays as it is';
+  @override
+  String get extendTo => 'New length';
+  @override
+  String get extendSubmit => 'Make the longer version';
+  @override
+  String get remixSubmit => 'Make the remix';
+  @override
+  String get remixHint => 'e.g. as slow jazz with a female voice';
+  @override
+  String get makeLength => 'Length';
+  @override
+  String get lengthAuto => 'Auto';
+  @override
+  String get hearNow => 'Listen';
+  @override
+  String lengthOf(int seconds) {
+    final (m, r) = (seconds ~/ 60, seconds % 60);
+    return [if (m > 0) '$m min', if (r > 0 || m == 0) '$r s'].join(' ');
+  }
+
+  @override
+  String makeStep(MakeStep step) => const [
+    'Writing the lyrics',
+    'Getting the music model ready',
+    'Writing the score',
+    'Making the sound',
+  ][step.index];
+  @override
+  String makeStepShort(MakeStep step) =>
+      const ['Lyrics', 'Ready', 'Score', 'Sound'][step.index];
+  @override
   String get menuShare => 'Share';
   @override
   String get shareNote =>
@@ -962,7 +1051,7 @@ class _En extends S {
     'upbeat drums',
   ];
   @override
-  String makingPct(int p) => 'Making $p%';
+  String makingPct(int p) => 'Making the sound $p%';
   @override
   String get uploadTitle => 'Upload files';
   @override
@@ -1229,6 +1318,41 @@ class _Ja extends S {
   @override
   String get menuMore => 'その他';
   @override
+  String get menuExtend => 'もっと長くする';
+  @override
+  String get menuRemix => 'リミックス';
+  @override
+  String get extendNote =>
+      '同じメロディーで長いバージョンを新しく歌います。増えた部分の歌詞は新しく書き、元の曲はそのまま残します';
+  @override
+  String get remixNote => 'メロディーと歌詞はそのままに、ジャンルと楽器を変えます。元の曲はそのまま残します';
+  @override
+  String get extendTo => '新しい長さ';
+  @override
+  String get extendSubmit => '長いバージョンを作る';
+  @override
+  String get remixSubmit => 'リミックスを作る';
+  @override
+  String get remixHint => '例: ゆっくりしたジャズで、女性ボーカル';
+  @override
+  String get makeLength => '曲の長さ';
+  @override
+  String get lengthAuto => 'おまかせ';
+  @override
+  String get hearNow => '聴く';
+  @override
+  String lengthOf(int seconds) {
+    final (m, r) = (seconds ~/ 60, seconds % 60);
+    return [if (m > 0) '$m分', if (r > 0 || m == 0) '$r秒'].join();
+  }
+
+  @override
+  String makeStep(MakeStep step) =>
+      const ['歌詞を書いています', '音楽モデルを準備中', '楽譜を書いています', '音を作っています'][step.index];
+  @override
+  String makeStepShort(MakeStep step) =>
+      const ['歌詞', '準備', '楽譜', '音'][step.index];
+  @override
   String get menuShare => '共有';
   @override
   String get shareNote => 'リンクを知っている人は、ログインせずにこの曲を聴けます。ほかの曲は見えません';
@@ -1396,7 +1520,7 @@ class _Ja extends S {
     'ノリのいいビート',
   ];
   @override
-  String makingPct(int p) => '作成中 $p%';
+  String makingPct(int p) => '音を作っています $p%';
   @override
   String get uploadTitle => 'ファイルをアップロード';
   @override
