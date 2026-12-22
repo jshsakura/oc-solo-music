@@ -26,6 +26,27 @@ Offset armTip(Offset pivot, double angleDeg) {
 }
 
 /// 손으로 옮긴 바늘 각도를 곡의 자리(0~1)로 바꿉니다. 판 밖이면 null, 처음 근처면 0 에 붙습니다.
+/// 바늘을 끄는 손이 느리면 바늘도 그만큼 덜 움직입니다. 빠르게 끌면 손을 그대로 따라가고,
+/// 천천히 끌면 손 움직임의 [fineGainMin] 배까지 줄어 곡의 한 지점을 초 단위로 고를 수 있습니다.
+const fineGainMin = 0.1, fineSlowDegPerSec = 3.0, fineFastDegPerSec = 30.0;
+
+double fineGain(double degPerSec) {
+  final speed = degPerSec.abs();
+  if (speed <= fineSlowDegPerSec) return fineGainMin;
+  if (speed >= fineFastDegPerSec) return 1;
+  final t =
+      (speed - fineSlowDegPerSec) / (fineFastDegPerSec - fineSlowDegPerSec);
+  return fineGainMin + (1 - fineGainMin) * t;
+}
+
+/// 미세 조정 중에는 시각을 0.1초까지 보여 줍니다. 예: 1:23.4
+String formatTimeFine(double seconds) {
+  final s = seconds.isFinite && seconds > 0 ? seconds : 0.0;
+  final whole = s.floor();
+  final tenth = ((s - whole) * 10).floor();
+  return '${whole ~/ 60}:${(whole % 60).toString().padLeft(2, '0')}.$tenth';
+}
+
 double? armDropFraction(double angleDeg) {
   if (angleDeg < armStart - startSnapBefore) return null;
   if (angleDeg <= armStart + startSnapAfter) return 0;

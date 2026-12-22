@@ -317,34 +317,66 @@ class Api {
   }
 
   /// 이 서버에서 곡 만들기를 쓸 수 있는지입니다. 못 물어보면 없는 것으로 봅니다.
-  Future<bool> canMake() async {
-    try {
-      final res = await _client.get(_at('/api/app'));
-      if (res.statusCode != 200) return false;
-      final body = jsonDecode(res.body);
-      return body is Map && body['make'] == true;
-    } on Exception {
-      return false;
+  /// 페이지가 막 뜬 순간의 첫 요청은 로그인 쿠키가 붙기 전에 나가 401 을 받기도 해서, 401 이면 몇 번 다시 묻습니다.
+  Future<bool> canMake({
+    int tries = 3,
+    Duration wait = const Duration(milliseconds: 1500),
+  }) async {
+    for (var i = 0; i < tries; i++) {
+      if (i > 0) await Future<void>.delayed(wait);
+      try {
+        final res = await _client.get(_at('/api/app'));
+        if (res.statusCode == 401) continue;
+        if (res.statusCode != 200) return false;
+        final body = jsonDecode(res.body);
+        return body is Map && body['make'] == true;
+      } on Exception {
+        return false;
+      }
     }
+    return false;
   }
 
   /// 곡 설명으로 새 곡을 만들기 대기열에 넣습니다. 가사를 비우면 서버가 씁니다.
+  /// 테마를 고르면 곡 설명을 비워도 되고, 같은 테마로 여러 곡을 한 번에 넣으면 곡마다 다르게 만듭니다.
+  /// 연주곡인지를 정하지 않으면 테마의 기본을 따릅니다.
   Future<void> make({
-    required String idea,
+    String idea = '',
+    String theme = '',
+    int count = 1,
     String lyrics = '',
-    bool instrumental = false,
+    bool? instrumental,
   }) => _json(
     _client.post(
       _at('/api/make'),
       headers: _jsonHeaders,
       body: jsonEncode({
         'idea': idea,
+        'theme': theme,
+        'count': count,
         'lyrics': lyrics,
-        'instrumental': instrumental,
+        'instrumental': ?instrumental,
       }),
     ),
     ApiFail.make,
   );
+
+  /// 곡 만들기 테마입니다. 못 받으면 테마 없이 곡 설명만으로 만듭니다.
+  Future<List<MakeTheme>> themes() async {
+    try {
+      final res = await _client.get(_at('/api/themes'));
+      if (res.statusCode != 200) return const [];
+      final body = jsonDecode(res.body);
+      return body is List
+          ? body
+                .whereType<Map<String, dynamic>>()
+                .map(MakeTheme.fromJson)
+                .toList()
+          : const [];
+    } on Exception {
+      return const [];
+    }
+  }
 
   Uri downloadUri(String id) => _at('/api/download/${Uri.encodeComponent(id)}');
 
@@ -531,4 +563,22 @@ class _Speaking extends http.BaseClient {
 
   @override
   void close() => _inner.close();
+}
+
+/// 곡 만들기 테마 하나입니다. 이름은 서버가 화면 언어로 줍니다.
+class MakeTheme {
+  const MakeTheme({
+    required this.id,
+    required this.name,
+    this.instrumental = false,
+  });
+
+  factory MakeTheme.fromJson(Map<String, dynamic> j) => MakeTheme(
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    instrumental: j['instrumental'] == true,
+  );
+
+  final String id, name;
+  final bool instrumental;
 }

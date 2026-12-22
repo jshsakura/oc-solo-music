@@ -32,6 +32,36 @@ A self-hosted personal music player. Paste a link to a Suno song you made, or up
 | `SOLO_COMFY_URL` | 그래픽 카드를 함께 쓰는 ComfyUI 주소 |
 | `SOLO_ACE_LINGER` | 곡을 마친 ACE 를 켜 두는 초. 0 이면 곡마다 끕니다 |
 
+### 테마와 엔진으로 쓰기
+
+곡 만들기에는 테마가 있습니다(`GET /api/themes`). 게임 필드·전투·마을·보스, 카페, 집중, 잠잘 때, 고양이, 비 오는 날, 드라이브, 파티, 발라드, 시티팝입니다.
+테마만 골라도 만들 수 있고, 같은 테마로 여러 곡을 한 번에 넣으면 곡마다 빠르기, 이끄는 악기, 분위기를 다르게 골라 서로 다른 곡이 나옵니다.
+게임 테마는 기본이 연주곡이고 90초 안팎이라 반복해서 틀기 좋습니다. 테마를 더하려면 `app/themes.py` 의 `THEMES` 에 한 줄을 넣습니다.
+
+다른 앱이나 게임은 Solo 를 곡 엔진으로 씁니다. 기기 토큰(연결 탭의 QR 로 받은 것)을 `Authorization: Bearer` 로 붙입니다.
+
+```sh
+# 전투 음악 3곡을 대기열에 넣습니다. 곡마다 작업 id 가 돌아옵니다.
+curl -s -X POST https://solo.example.com/api/make -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"theme": "game-battle", "count": 3}'
+# {"id": "a1b2c3", "ids": ["a1b2c3", "d4e5f6", "0718293a"]}
+
+# 작업 하나의 상태입니다. status 가 done 이 되면 track 에 곡 id 가 들어갑니다.
+curl -s https://solo.example.com/api/jobs/a1b2c3 -H "Authorization: Bearer $TOKEN"
+
+# 곡 파일을 받습니다.
+curl -s -o battle.mp3 https://solo.example.com/api/download/ace-a1b2c3 -H "Authorization: Bearer $TOKEN"
+```
+
+| 칸 | 뜻 |
+|---|---|
+| `theme` | 테마 id. 비우면 `idea` 만으로 만듭니다 |
+| `idea` | 곡 설명. 테마가 있으면 덧붙이는 바람이고 비워도 됩니다 |
+| `count` | 한 번에 넣는 곡 수, 1~8 |
+| `instrumental` | 연주곡인지. 빼면 테마의 기본을 따릅니다 |
+| `duration` | 길이(초), 10~600. 빼면 테마의 기본이나 모델이 정합니다 |
+| `lyrics` | 직접 쓴 가사. 있으면 그대로 부릅니다 |
+
 ## 담는 곡의 범위
 
 Solo 는 **내가 만든 곡과 정당하게 가진 곡만** 담는 개인용 재생기입니다.

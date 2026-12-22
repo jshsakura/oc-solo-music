@@ -248,7 +248,7 @@ def make_client(lib, monkeypatch):
     from tests.conftest import make_client as build
 
     monkeypatch.setattr(maker, "enabled", lambda: True)
-    monkeypatch.setattr(maker, "write_song", lambda idea, lyrics="", instrumental=False:
+    monkeypatch.setattr(maker, "write_song", lambda idea, lyrics="", instrumental=False, brief="":
                         maker.Song("비 오는 오후", "Jazz piano, brushed drums", "[Verse 1]\n빗소리", "ko"))
     return lambda: build(lib, monkeypatch)
 
@@ -379,3 +379,97 @@ def test_after_giving_way_the_card_is_taken_back_only_once_comfyui_stays_quiet(m
     maker.free_gpu(clock=lambda: now[0], sleep=sleep, quiet=10)
 
     assert now[0] == 25.0  # 두 번째 사진이 끝난 15초부터 10초를 더 조용히 기다렸습니다
+
+
+# ---------------------------------------------------------------- 테마와 엔진
+
+def test_every_theme_has_three_languages_and_something_to_vary():
+    from app import themes
+
+    assert len({t.id for t in themes.THEMES}) == len(themes.THEMES)
+    for theme in themes.THEMES:
+        assert {"ko", "en", "ja"} <= set(theme.names), theme.id
+        assert theme.brief and theme.axes, theme.id
+
+
+def test_songs_of_one_theme_each_get_a_different_variation():
+    import random
+
+    from app import themes
+
+    picks = themes.variations(themes.BY_ID["game-field"], 4, random.Random(7))
+
+    assert len({tuple(sorted(p.items())) for p in picks}) == 4
+    assert all({"tempo", "lead", "mood"} <= set(p) for p in picks)
+
+
+def test_brief_asks_each_song_of_a_batch_to_stand_apart():
+    from app import themes
+
+    theme = themes.BY_ID["cafe"]
+    one = themes.brief_text(theme, {"lead": "jazz piano"}, 0, 1)
+    batch = themes.brief_text(theme, {"lead": "jazz piano"}, 1, 3)
+
+    assert "Theme: Cafe" in one and "jazz piano" in one and "song 2 of 3" not in one
+    assert "song 2 of 3" in batch
+
+
+def test_a_theme_alone_is_enough_and_fills_in_its_defaults(make_client, monkeypatch):
+    async def never_done(*_):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(maker, "run_ace", never_done)
+    with make_client() as c:
+        made = c.post("/api/make", json={"theme": "game-battle", "count": 3})
+        queued = [c.get(f"/api/jobs/{job_id}").json() for job_id in made.json()["ids"]]
+
+    assert made.status_code == 200 and len(queued) == 3
+    requests = [job["request"] for job in queued]
+    assert all(r["instrumental"] and r["duration"] == 90 and r["theme"] == "game-battle" for r in requests)
+    assert len({r["brief"] for r in requests}) == 3
+    waiting = [job for job in queued if job["status"] == "queued"]
+    assert len(waiting) >= 2 and all(job["title"] == "게임 전투" for job in waiting)
+
+
+def test_a_made_song_reports_its_track_and_joins_its_theme_album(make_client, monkeypatch, tmp_path):
+    mp3 = sine_mp3(tmp_path)
+
+    async def fake_ace(song, duration, log_path, on_stage, on_progress):
+        return maker.Rendered(mp3, None, 1.0)
+
+    monkeypatch.setattr(maker, "run_ace", fake_ace)
+    with make_client() as c:
+        job_id = c.post("/api/make", json={"theme": "cat", "idea": "치즈 고양이"}).json()["id"]
+        wait_for(c, lambda j: j["status"] == "done")
+        job = c.get(f"/api/jobs/{job_id}").json()
+        info = c.get(f"/api/info/{job['track']}").json()
+
+    assert job["track"] == f"ace-{job_id}"
+    assert info["album"] == "고양이"
+
+
+def test_themes_are_listed_in_the_reader_language(make_client):
+    with make_client() as c:
+        ko = c.get("/api/themes", headers={"Accept-Language": "ko"}).json()
+        ja = c.get("/api/themes?lang=ja").json()
+
+    assert ko[0]["id"] == ja[0]["id"] == "game-field"
+    assert (ko[0]["name"], ja[0]["name"]) == ("게임 필드", "ゲームフィールド")
+
+
+@pytest.mark.parametrize("body, code", [
+    ({"theme": "polka-on-mars"}, "make.bad_theme"),
+    ({"theme": "cafe", "count": 0}, "make.bad_count"),
+    ({"theme": "cafe", "count": 9}, "make.bad_count"),
+    ({"count": 2}, "make.bad_request"),
+])
+def test_bad_theme_requests_are_refused(make_client, body, code):
+    with make_client() as c:
+        reply = c.post("/api/make", json=body)
+
+    assert (reply.status_code, reply.json()["code"]) == (400, code)
+
+
+def test_unknown_job_is_404(make_client):
+    with make_client() as c:
+        assert c.get("/api/jobs/nope").status_code == 404

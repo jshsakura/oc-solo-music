@@ -50,7 +50,6 @@ abstract class S {
   // 재생
   String get nowPlaying;
   String get lyricsLabel;
-  String get hintStart;
   String get hintRestart;
   String get hintPrevRecord;
   String get hintNextRecord;
@@ -137,6 +136,10 @@ abstract class S {
   String get makeLyricsHint;
   String get makeInstrumental;
   String get makeSubmit;
+  String get makeThemes;
+  String get makeCount;
+  String get makeIdeaHintTheme;
+  String makeSubmitCount(int n);
   String get makeQueued;
   String makingPct(int p);
   // 올리기
@@ -256,8 +259,6 @@ class _Ko extends S {
   String get nowPlaying => '지금 재생';
   @override
   String get lyricsLabel => '가사';
-  @override
-  String get hintStart => '턴테이블을 톡 치거나 바늘을 내려 재생합니다';
   @override
   String get hintRestart => '처음으로 돌렸습니다';
   @override
@@ -431,6 +432,14 @@ class _Ko extends S {
   String get makeInstrumental => '노래 없이 연주만';
   @override
   String get makeSubmit => '만들기';
+  @override
+  String get makeThemes => '테마';
+  @override
+  String get makeCount => '곡 수';
+  @override
+  String get makeIdeaHintTheme => '더 바라는 점이 있으면 적습니다. 비워 두어도 됩니다';
+  @override
+  String makeSubmitCount(int n) => '$n곡 만들기';
   @override
   String get makeQueued => '만들기 대기열에 넣었습니다';
   @override
@@ -624,8 +633,6 @@ class _En extends S {
   @override
   String get lyricsLabel => 'Lyrics';
   @override
-  String get hintStart => 'Tap the record or drop the needle to play';
-  @override
   String get hintRestart => 'Back to the start';
   @override
   String get hintPrevRecord => 'Putting the last record back on';
@@ -808,6 +815,15 @@ class _En extends S {
   String get makeInstrumental => 'Instrumental only';
   @override
   String get makeSubmit => 'Make';
+  @override
+  String get makeThemes => 'Theme';
+  @override
+  String get makeCount => 'Songs';
+  @override
+  String get makeIdeaHintTheme =>
+      'Anything else you want? You can leave this empty';
+  @override
+  String makeSubmitCount(int n) => 'Make $n songs';
   @override
   String get makeQueued => 'Added to the queue';
   @override
@@ -1005,8 +1021,6 @@ class _Ja extends S {
   @override
   String get lyricsLabel => '歌詞';
   @override
-  String get hintStart => 'レコードをタップするか針を落とすと再生します';
-  @override
   String get hintRestart => '最初に戻しました';
   @override
   String get hintPrevRecord => '前のレコードを戻します';
@@ -1180,6 +1194,14 @@ class _Ja extends S {
   String get makeInstrumental => 'ボーカルなし';
   @override
   String get makeSubmit => '作る';
+  @override
+  String get makeThemes => 'テーマ';
+  @override
+  String get makeCount => '曲数';
+  @override
+  String get makeIdeaHintTheme => 'ほかに希望があれば書きます。空のままでも作れます';
+  @override
+  String makeSubmitCount(int n) => '$n曲作る';
   @override
   String get makeQueued => 'キューに入れました';
   @override

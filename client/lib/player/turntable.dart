@@ -467,9 +467,38 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     return (atan2(-p.dx, p.dy) * 180 / pi).clamp(0.0, armMax);
   }
 
-  void _armUpdate(Offset local) {
+  /// 손가락이 가리키는 각도와, 느린 손을 반영해 바늘이 실제로 가 있을 각도입니다.
+  double _fingerAngle = 0, _armFree = 0;
+  final _armWatch = Stopwatch();
+  int _armMicros = 0;
+  bool _fine = false;
+
+  /// 잡는 순간에는 바늘이 손가락으로 옵니다. 그다음부터는 손이 움직인 만큼을, 손이 느릴수록 줄여서 옮깁니다.
+  double _armFollow(Offset local, {required bool start}) {
+    final finger = _armAngleAt(local);
+    if (start) {
+      _armWatch
+        ..reset()
+        ..start();
+      _armMicros = 0;
+      _armFree = finger;
+      _fine = false;
+    } else {
+      final now = _armWatch.elapsedMicroseconds;
+      final dt = max(now - _armMicros, 1000) / 1e6;
+      _armMicros = now;
+      final delta = finger - _fingerAngle;
+      final gain = fineGain(delta / dt);
+      _armFree = (_armFree + delta * gain).clamp(0.0, armMax);
+      if (delta != 0) _fine = gain < 0.5;
+    }
+    _fingerAngle = finger;
+    return _armFree;
+  }
+
+  void _armUpdate(Offset local, {bool start = false}) {
     if (!_armDragging) setState(() => _armDragging = true);
-    final raw = _armAngleAt(local);
+    final raw = _armFollow(local, start: start);
     final at = armDropFraction(raw);
     final snapped = at == 0;
     // 처음 근처에 들고 오면 바늘이 바깥 홈에 딸깍 붙습니다.
@@ -496,6 +525,8 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
 
   void _armEnd() {
     if (_armDragging) setState(() => _armDragging = false);
+    _armWatch.stop();
+    _fine = false;
     _snapped = false;
     _tickCell = null;
     final target = _c.scrubbing;
@@ -616,7 +647,9 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
                       startLabel: '${S.of(context).guideStart} 0:00',
                       endLabel:
                           '${S.of(context).guideEnd} ${formatTime(_c.durationSecs)}',
-                      nowLabel: formatTime(_c.shownSecs),
+                      nowLabel: _fine
+                          ? formatTimeFine(_c.shownSecs)
+                          : formatTime(_c.shownSecs),
                     ),
                   ),
                 ),
@@ -635,7 +668,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
             height: 330,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onPanStart: (d) => _armUpdate(d.localPosition),
+              onPanStart: (d) => _armUpdate(d.localPosition, start: true),
               onPanUpdate: (d) => _armUpdate(d.localPosition),
               onPanEnd: (_) => _armEnd(),
               onPanCancel: _armEnd,

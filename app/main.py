@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, library, maker, messages, suno_record, tags, upload
+from . import auth, library, maker, messages, suno_record, tags, themes, upload
 from .messages import msg
 from .serving import ranged_file
 
@@ -123,8 +123,8 @@ async def make_song(job: dict) -> None:
     """GLM 이 곡을 쓰고 ACE 가 소리를 만든 뒤 보관함에 넣습니다. 단계는 작업 설명에, 진행률은 소리 길이로 보여 줍니다."""
     persist(job, status="making", progress=0.0, detail=msg("make.writing"))
     request = job["request"]
-    song = await asyncio.to_thread(maker.write_song, request["idea"], request.get("lyrics", ""),
-                                   bool(request.get("instrumental")))
+    song = await asyncio.to_thread(maker.write_song, request.get("idea", ""), request.get("lyrics", ""),
+                                   bool(request.get("instrumental")), request.get("brief", ""))
     persist(job, title=song.title)
 
     def stage(code: str) -> None:
@@ -140,10 +140,12 @@ async def make_song(job: dict) -> None:
     part.write_bytes(rendered.mp3)
     part.replace(LIB / f"{track_id}.mp3")
     cover = await asyncio.to_thread(upload.to_jpeg, rendered.cover) if rendered.cover else None
-    library.save(LIB, track_id, {tags.TITLE: song.title, tags.ARTIST: "Solo", tags.GENRE: song.caption,
-                                 tags.LYRICS: song.lyrics, tags.SOURCE: "ace",
-                                 tags.DURATION: f"{rendered.duration:.1f}"}, cover)
-    persist(job, status="done", progress=1.0, detail="")
+    info = {tags.TITLE: song.title, tags.ARTIST: "Solo", tags.GENRE: song.caption,
+            tags.LYRICS: song.lyrics, tags.SOURCE: "ace", tags.DURATION: f"{rendered.duration:.1f}"}
+    if (theme := themes.BY_ID.get(request.get("theme", ""))) is not None:
+        info[tags.ALBUM] = theme.name("ko")  # 같은 테마의 곡이 한 앨범으로 묶입니다
+    library.save(LIB, track_id, info, cover)
+    persist(job, status="done", progress=1.0, detail="", track=track_id)
 
 
 async def run_job(job: dict) -> None:
@@ -350,10 +352,15 @@ async def api_add(body: AddRequest) -> dict:
 
 
 class MakeRequest(BaseModel):
-    idea: str
+    idea: str = ""
+    theme: str = ""
+    count: int = 1
     lyrics: str = ""
-    instrumental: bool = False
+    instrumental: bool | None = None
     duration: float | None = None
+
+
+MAKE_BATCH_MAX = 8  # 한 번에 대기열에 넣는 곡 수의 상한입니다
 
 
 @app.post("/api/make")
@@ -362,16 +369,35 @@ async def api_make(body: MakeRequest) -> dict:
     if not maker.enabled():
         raise SoloError(503, "make.unavailable")
     idea = body.idea.strip()
-    if not idea or len(idea) > maker.IDEA_MAX or len(body.lyrics) > maker.SONG_TEXT_MAX:
+    theme = themes.BY_ID.get(body.theme) if body.theme else None
+    if body.theme and theme is None:
+        raise SoloError(400, "make.bad_theme")
+    if (not idea and theme is None) or len(idea) > maker.IDEA_MAX or len(body.lyrics) > maker.SONG_TEXT_MAX:
         raise SoloError(400, "make.bad_request", limit=maker.IDEA_MAX)
-    if body.duration is not None and not 10 <= body.duration <= 600:
+    if not 1 <= body.count <= MAKE_BATCH_MAX:
+        raise SoloError(400, "make.bad_count", limit=MAKE_BATCH_MAX)
+    duration = body.duration if body.duration is not None else (theme.duration if theme else None)
+    if duration is not None and not 10 <= duration <= 600:
         raise SoloError(400, "make.bad_duration")
-    request = {"idea": idea, "lyrics": body.lyrics.strip(), "instrumental": body.instrumental,
-               "duration": body.duration}
-    key = "make:" + secrets.token_hex(6)
-    enqueue("make", key, idea[:60], request=request)
-    job = next(j for j in jobs if j["key"] == key)
-    return {"id": job["id"]}
+    instrumental = body.instrumental if body.instrumental is not None else bool(theme and theme.instrumental)
+    picks = themes.variations(theme, body.count) if theme else [{}] * body.count
+    ids = []
+    for index, variation in enumerate(picks):
+        brief = themes.brief_text(theme, variation, index, body.count) if theme else ""
+        request = {"idea": idea, "lyrics": body.lyrics.strip(), "instrumental": instrumental,
+                   "duration": duration, "theme": body.theme, "brief": brief}
+        key = "make:" + secrets.token_hex(6)
+        enqueue("make", key, (idea or theme.name("ko"))[:60], request=request)
+        ids.append(next(j for j in jobs if j["key"] == key)["id"])
+    return {"id": ids[0], "ids": ids}
+
+
+@app.get("/api/themes")
+def api_themes(request: Request) -> list[dict]:
+    """곡 만들기 테마 목록입니다. 화면과, 솔로를 곡 엔진으로 쓰는 다른 앱이 함께 읽습니다."""
+    lang = language(request)
+    return [{"id": t.id, "name": t.name(lang), "instrumental": t.instrumental, "duration": t.duration}
+            for t in themes.THEMES]
 
 
 @app.put("/api/upload")
@@ -455,6 +481,15 @@ def api_job_cover(job_id: str):
     if cover is None or not cover.exists():
         raise SoloError(404, "track.not_found")
     return FileResponse(cover, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.get("/api/jobs/{job_id}")
+def api_job(job_id: str, request: Request) -> dict:
+    """작업 하나의 상태입니다. 곡을 다 만들면 track 에 곡 id 가 들어가 /api/audio/{track} 로 받습니다."""
+    job = next((j for j in jobs if j["id"] == job_id), None)
+    if job is None:
+        raise SoloError(404, "job.not_found")
+    return {**job, "detail": messages.render(job.get("detail"), language(request))}
 
 
 @app.get("/api/jobs")

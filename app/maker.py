@@ -148,8 +148,12 @@ def parse_song(text: str, *, given_lyrics: str = "", instrumental: bool = False)
     return Song(title, caption, lyrics, language if re.fullmatch(r"[a-z]{2}", language) else "")
 
 
-def request_text(idea: str, lyrics: str, instrumental: bool) -> str:
-    parts = [f"Song request:\n{idea.strip()}"]
+def request_text(idea: str, lyrics: str, instrumental: bool, brief: str = "") -> str:
+    parts = [brief.strip()] if brief.strip() else []
+    if idea.strip():
+        parts.append(f"Song request:\n{idea.strip()}")
+    elif not parts:
+        parts.append("Song request:\nA song of your choice.")
     if lyrics.strip():
         parts.append("The lyrics are already written; keep them exactly as they are and write only the title, "
                      f"caption and language for them:\n{lyrics.strip()}")
@@ -158,9 +162,9 @@ def request_text(idea: str, lyrics: str, instrumental: bool) -> str:
     return "\n\n".join(parts)
 
 
-def write_song(idea: str, lyrics: str = "", instrumental: bool = False) -> Song:
+def write_song(idea: str, lyrics: str = "", instrumental: bool = False, brief: str = "") -> Song:
     reply = _ask_glm([{"role": "system", "content": SYSTEM},
-                      {"role": "user", "content": request_text(idea, lyrics, instrumental)}])
+                      {"role": "user", "content": request_text(idea, lyrics, instrumental, brief)}])
     return parse_song(reply, given_lyrics=lyrics, instrumental=instrumental)
 
 
