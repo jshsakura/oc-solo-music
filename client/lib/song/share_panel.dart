@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
-import '../widgets/night_page.dart';
 
 /// 곡 화면 안에서 펼쳐지는 공유입니다. 펼치기만 해서는 공개되지 않습니다.
 class SharePanel extends StatefulWidget {
@@ -100,14 +99,18 @@ class _SharePanelState extends State<SharePanel> {
         children: [
           Text(
             link == null ? s.shareNote : s.shareOnNote,
-            style: const TextStyle(fontSize: 15, height: 1.5, color: Night.dim),
+            style: const TextStyle(
+              fontSize: 16,
+              height: 1.5,
+              color: Palette.secondary,
+            ),
           ),
           if (link != null)
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child: SelectableText(
                 link,
-                style: const TextStyle(fontSize: 15, color: Night.text),
+                style: const TextStyle(fontSize: 16, color: Palette.ink),
               ),
             ),
           if (_error != null)
@@ -115,7 +118,7 @@ class _SharePanelState extends State<SharePanel> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(
                 _error!,
-                style: const TextStyle(fontSize: 14, color: Night.bad),
+                style: const TextStyle(fontSize: 14, color: Palette.bad),
               ),
             ),
           const SizedBox(height: 14),
@@ -125,16 +128,16 @@ class _SharePanelState extends State<SharePanel> {
                 key: Key(link == null ? 'share-on' : 'share-copy'),
                 style: FilledButton.styleFrom(
                   backgroundColor: Palette.butter,
-                  foregroundColor: Palette.ink,
-                  disabledBackgroundColor: Night.raised,
-                  disabledForegroundColor: Night.dim,
+                  foregroundColor: Palette.deep,
+                  disabledBackgroundColor: Palette.surface,
+                  disabledForegroundColor: Palette.secondary,
                   minimumSize: const Size(0, 50),
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   textStyle: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -163,7 +166,7 @@ class _SharePanelState extends State<SharePanel> {
                 TextButton(
                   key: const Key('share-off'),
                   style: TextButton.styleFrom(
-                    foregroundColor: Night.bad,
+                    foregroundColor: Palette.bad,
                     minimumSize: const Size(0, 50),
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                   ),

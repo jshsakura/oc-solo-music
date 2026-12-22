@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f2f1ee">
+  <meta name="theme-color" content="#131316">
   <meta name="description" content="Record your own Suno songs, upload your own song files, and spin them on a turntable.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Solo">
@@ -23,7 +23,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
   <!-- Favicon -->
-  <link rel="preload" href="splash-deck.webp?v=2" as="image" type="image/webp">
+  <link rel="preload" href="splash-deck.webp?v=3" as="image" type="image/webp">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon.png" type="image/png">
 
@@ -32,19 +32,19 @@
   <style>
     /* Flutter 가 첫 화면을 그리기 전까지 보이는 자리 표시입니다. 앱이 처음 여는 화면(폰은 재생,
        넓은 화면은 보관함과 오른쪽 재생 칸)과 같은 모양이라 불러오기가 두 번 이어지는 느낌이 없습니다. */
-    html, body { margin: 0; background: #f2f1ee; }
+    html, body { margin: 0; background: #131316; }
     #splash {
       padding-top: env(safe-area-inset-top);
-      position: fixed; inset: 0; z-index: 9999; background: #f2f1ee;
+      position: fixed; inset: 0; z-index: 9999; background: #131316;
       display: flex; flex-direction: column;
       transition: opacity .32s ease, visibility .32s ease;
     }
     #splash.gone { opacity: 0; visibility: hidden; }
     #splash .player { flex: 1; min-height: 0; padding: 16px 20px 0; box-sizing: border-box; display: flex; flex-direction: column; }
-    #splash .deck { display: block; flex: none; width: 100%; max-width: 350px; aspect-ratio: 350 / 342; align-self: center; height: auto; border-radius: 22px; box-shadow: 0 10px 24px rgba(22,22,26,.16); }
+    #splash .deck { display: block; flex: none; width: 100%; max-width: 350px; aspect-ratio: 350 / 342; align-self: center; height: auto; border-radius: 22px; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
     #splash .crate { display: flex; gap: 10px; height: 72px; margin-top: calc(31px + var(--air, 0px)); flex: none; }
     #splash .crate .sk { flex: 1; border-radius: 16px; }
-    #splash .t1 { height: 24px; width: 60%; border-radius: 8px; margin-top: calc(23px + var(--air, 0px)); flex: none; }
+    #splash .t1 { height: 21px; width: 60%; border-radius: 8px; margin-top: calc(23px + var(--air, 0px)); flex: none; }
     #splash .t2 { height: 16px; width: 84px; border-radius: 6px; margin-top: 12px; flex: none; }
     #splash .line { height: calc(56px + var(--wave, 0px)); width: 100%; border-radius: 8px; margin-top: calc(18px + var(--air, 0px)); flex: none; }
     #splash .grow { flex: 1; min-height: 16px; }
@@ -57,12 +57,12 @@
     #splash .cmp .crate { height: 60px; margin-top: 25px; }
     #splash .cmp .grow { min-height: 6px; }
     #splash .cmp .ctl { margin-bottom: 8px; }
-    #splash .bar { height: 64px; border-top: 1px solid #E2E0DA; background: #fff; display: flex; justify-content: space-around; align-items: center; padding-bottom: env(safe-area-inset-bottom); }
+    #splash .bar { height: 64px; border-top: 1px solid #34343A; background: #232328; display: flex; justify-content: space-around; align-items: center; padding-bottom: env(safe-area-inset-bottom); }
     #splash .bar i { width: 24px; height: 24px; border-radius: 7px; }
     #splash .side, #splash .list { display: none; }
     #splash .mark {
       font: 800 26px/1 ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif;
-      color: #16161A; letter-spacing: -.5px; padding: 0 14px;
+      color: #F6F4EF; letter-spacing: -.5px; padding: 0 14px;
     }
     #splash .mark b { color: #FFC23D; font-weight: 800; }
     #splash .row { display: flex; gap: 14px; align-items: center; margin-top: 18px; }
@@ -72,17 +72,17 @@
     #splash .row u { display: block; height: 10px; width: 30%; border-radius: 5px; margin-top: 8px; }
     #splash .sk, #splash .bar i, #splash .row i, #splash .row s, #splash .row u {
       text-decoration: none;
-      background: linear-gradient(100deg, #EBE9E4 30%, #F5F4F1 50%, #EBE9E4 70%) 0 0 / 300% 100%;
+      background: linear-gradient(100deg, #2E2E34 30%, #3C3C43 50%, #2E2E34 70%) 0 0 / 300% 100%;
       animation: solo-shine 1.4s ease-in-out infinite;
     }
     @keyframes solo-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
     @media (min-width: 900px) {
       #splash { flex-direction: row; }
       #splash .bar { display: none; }
-      #splash .side { display: block; width: 223px; border-right: 1px solid #E2E0DA; background: #fff; padding: 34px 12px; box-sizing: border-box; }
+      #splash .side { display: block; width: 223px; border-right: 1px solid #34343A; background: #232328; padding: 34px 12px; box-sizing: border-box; }
       #splash .list { display: block; flex: 1; padding: 24px 24px; }
       #splash .list .title { height: 28px; width: 90px; border-radius: 8px; margin-bottom: 26px; }
-      #splash .player { flex: 0 0 420px; border-left: 1px solid #E2E0DA; padding: 16px 20px 0; }
+      #splash .player { flex: 0 0 420px; border-left: 1px solid #34343A; padding: 16px 20px 0; }
       #splash .deck { max-width: none; }
     }
     /* 이 폭에서는 앱이 재생 화면만 크게 띄웁니다. */
@@ -96,12 +96,12 @@
     }
   </style>
 </head>
-<body style="background:#f2f1ee">
+<body style="background:#131316">
   <div id="splash" role="status" aria-label="Solo">
     <div class="side"><div class="mark">solo<b>.</b></div></div>
     <div class="list"><div class="sk title"></div><div class="row"><i></i><div><s></s><u></u></div></div><div class="row"><i></i><div><s></s><u></u></div></div><div class="row"><i></i><div><s></s><u></u></div></div><div class="row"><i></i><div><s></s><u></u></div></div><div class="row"><i></i><div><s></s><u></u></div></div><div class="row"><i></i><div><s></s><u></u></div></div><div class="row"><i></i><div><s></s><u></u></div></div><div class="row"><i></i><div><s></s><u></u></div></div></div>
     <div class="player">
-      <img class="deck" src="splash-deck.webp?v=2" width="350" height="342" alt="" aria-hidden="true">
+      <img class="deck" src="splash-deck.webp?v=3" width="350" height="342" alt="" aria-hidden="true">
       <div class="sk t1"></div>
       <div class="sk t2"></div>
       <div class="sk line"></div>

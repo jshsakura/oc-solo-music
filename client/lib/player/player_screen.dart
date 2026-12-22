@@ -123,7 +123,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   final compact = box.maxHeight < 640;
                   final gap = compact ? 8.0 : 16.0;
                   final titleStyle = TextStyle(
-                    fontSize: compact ? 19 : 22,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                     color: Palette.ink,

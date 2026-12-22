@@ -5,7 +5,6 @@ import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/motion.dart';
-import '../widgets/night_page.dart';
 import 'make_draft.dart';
 import 'theme_art.dart';
 
@@ -79,7 +78,7 @@ class _SnippetBarState extends State<SnippetBar> {
               icon: Icon(
                 editing ? Icons.check_rounded : Icons.edit_outlined,
                 size: 20,
-                color: Night.dim,
+                color: Palette.secondary,
               ),
             ),
         ],
@@ -132,21 +131,21 @@ class _Chip extends StatelessWidget {
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
-            color: on ? Palette.butter : Night.raised,
-            borderRadius: BorderRadius.circular(18),
+            color: on ? Palette.butter : Palette.surface,
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 17, color: Night.text),
+                Icon(icon, size: 17, color: Palette.ink),
                 const SizedBox(width: 4),
               ],
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 14,
-                  color: on ? Palette.ink : Night.text,
+                  color: on ? Palette.deep : Palette.ink,
                 ),
               ),
             ],
@@ -198,7 +197,7 @@ class RecentRail extends StatelessWidget {
     return Container(
       width: 284,
       decoration: BoxDecoration(
-        color: Night.raised,
+        color: Palette.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -234,7 +233,7 @@ class RecentRail extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Night.text,
+                                color: Palette.ink,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -243,8 +242,8 @@ class RecentRail extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 13,
-                                color: Night.dim,
+                                fontSize: 14,
+                                color: Palette.secondary,
                               ),
                             ),
                           ],
@@ -260,7 +259,11 @@ class RecentRail extends StatelessWidget {
             key: Key('recent-forget-${p.id}'),
             tooltip: s.makeForget,
             onPressed: () => onForget(p),
-            icon: const Icon(Icons.close_rounded, size: 18, color: Night.dim),
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: Palette.secondary,
+            ),
           ),
         ],
       ),
@@ -307,14 +310,14 @@ class _SnippetInputState extends State<SnippetInput> {
             controller: _text,
             autofocus: true,
             maxLength: _max,
-            style: const TextStyle(fontSize: 16, color: Night.text),
+            style: const TextStyle(fontSize: 16, color: Palette.ink),
             cursorColor: Palette.butter,
             decoration: InputDecoration(
               hintText: s.snippetHint,
-              hintStyle: const TextStyle(color: Night.dim),
+              hintStyle: const TextStyle(color: Palette.secondary),
               counterText: '',
               enabledBorder: const UnderlineInputBorder(
-                borderSide: BorderSide(color: Night.line),
+                borderSide: BorderSide(color: Palette.line),
               ),
               focusedBorder: const UnderlineInputBorder(
                 borderSide: BorderSide(color: Palette.butter, width: 2),

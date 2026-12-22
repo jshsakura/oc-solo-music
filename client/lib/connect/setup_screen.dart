@@ -66,16 +66,16 @@ class _SetupScreenState extends State<SetupScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
           children: [
-            Text('solo.', style: letterStyle(44)),
+            Text('solo.', style: letterStyle(44, color: Palette.ink)),
             const SizedBox(height: 20),
             Text(
               s.serverTitle,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Text(
               s.serverIntro,
-              style: const TextStyle(fontSize: 13, color: Palette.secondary),
+              style: const TextStyle(fontSize: 14, color: Palette.secondary),
             ),
             const SizedBox(height: 28),
             SizedBox(
@@ -91,13 +91,13 @@ class _SetupScreenState extends State<SetupScreen> {
                 label: Text(
                   s.pairScan,
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: Palette.butter,
-                  foregroundColor: Palette.ink,
+                  foregroundColor: Palette.deep,
                   shape: const StadiumBorder(),
                 ),
               ),
@@ -145,8 +145,8 @@ class _SetupScreenState extends State<SetupScreen> {
                 child: FilledButton(
                   onPressed: _busy ? null : _connect,
                   style: FilledButton.styleFrom(
-                    backgroundColor: Palette.ink,
-                    foregroundColor: Palette.ground,
+                    backgroundColor: Palette.butter,
+                    foregroundColor: Palette.deep,
                     shape: const StadiumBorder(),
                   ),
                   child: _busy
@@ -154,13 +154,13 @@ class _SetupScreenState extends State<SetupScreen> {
                           dimension: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.2,
-                            color: Palette.ground,
+                            color: Palette.deep,
                           ),
                         )
                       : Text(
                           s.serverConnect,
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -196,7 +196,7 @@ class _Field extends StatelessWidget {
     obscureText: obscure,
     autocorrect: false,
     onSubmitted: (_) => onSubmit(),
-    style: const TextStyle(fontSize: 15),
+    style: const TextStyle(fontSize: 16),
     decoration: InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(color: Palette.faint),

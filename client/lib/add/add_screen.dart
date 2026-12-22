@@ -229,6 +229,10 @@ class _AddScreenState extends State<AddScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              if (_canMake) ...[
+                _MakeCard(onTap: () => _openMake()),
+                const SizedBox(height: 16),
+              ],
               _InputRow(
                 controller: _input,
                 focus: _focus,
@@ -253,15 +257,11 @@ class _AddScreenState extends State<AddScreen> {
                 padding: const EdgeInsets.fromLTRB(0, 6, 0, 0),
                 child: Text(
                   S.of(context).sunoOwnNote,
-                  style: const TextStyle(fontSize: 11.5, color: Palette.faint),
+                  style: const TextStyle(fontSize: 14, color: Palette.faint),
                 ),
               ),
               const SizedBox(height: 14),
               _UploadCard(progress: _uploading, onTap: _upload),
-              if (_canMake) ...[
-                const SizedBox(height: 10),
-                _MakeCard(onTap: () => _openMake()),
-              ],
               const SizedBox(height: 16),
               Deck(
                 api: widget.api,
@@ -388,10 +388,14 @@ class _InputRow extends StatelessWidget {
                       dimension: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.2,
-                        color: Palette.ink,
+                        color: Palette.deep,
                       ),
                     )
-                  : const Icon(Icons.add_rounded, size: 26, color: Palette.ink),
+                  : const Icon(
+                      Icons.add_rounded,
+                      size: 26,
+                      color: Palette.deep,
+                    ),
             ),
           ),
         ),
@@ -415,14 +419,14 @@ class _UploadCard extends StatelessWidget {
       label: s.uploadTitle,
       child: Material(
         color: Palette.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           onTap: p == null ? onTap : null,
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Palette.line),
             ),
             child: Row(
@@ -439,13 +443,13 @@ class _UploadCard extends StatelessWidget {
                       ? const Icon(
                           Icons.upload_rounded,
                           size: 24,
-                          color: Palette.ink,
+                          color: Palette.deep,
                         )
                       : const SizedBox.square(
                           dimension: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.2,
-                            color: Palette.ink,
+                            color: Palette.deep,
                           ),
                         ),
                 ),
@@ -457,7 +461,7 @@ class _UploadCard extends StatelessWidget {
                       Text(
                         p == null ? s.uploadTitle : s.uploading(p.$1 + 1, p.$2),
                         style: const TextStyle(
-                          fontSize: 15,
+                          fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -488,7 +492,7 @@ class _HistoryTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(0, 22, 0, 8),
     child: Text(
       S.of(context).history,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
     ),
   );
 }
@@ -517,7 +521,7 @@ class _HistorySkeleton extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
                     decoration: BoxDecoration(
                       color: Palette.surface,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: Palette.line),
                     ),
                     child: Row(
@@ -586,7 +590,7 @@ class _JobRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       decoration: BoxDecoration(
         color: Palette.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Palette.line),
       ),
       child: Row(
@@ -610,7 +614,7 @@ class _JobRow extends StatelessWidget {
                   '${job.isMake ? s.crateMade : s.suno} · $text',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Palette.faint),
+                  style: const TextStyle(fontSize: 14, color: Palette.faint),
                 ),
               ],
             ),
@@ -675,7 +679,7 @@ class _JobRow extends StatelessWidget {
   }
 }
 
-/// 곡 만들기 카드입니다. [_UploadCard] 와 같은 모양으로 둡니다.
+/// 곡 만들기로 들어가는 큰 그림 카드입니다.
 class _MakeCard extends StatelessWidget {
   const _MakeCard({required this.onTap});
 
@@ -687,39 +691,70 @@ class _MakeCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: s.makeTitle,
-      child: Material(
-        color: Palette.surface,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          key: const Key('make-open'),
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Palette.line),
-            ),
-            child: Row(
+      child: Pressable(
+        key: const Key('make-open'),
+        scale: .97,
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: SizedBox(
+            height: 208,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                const _SleeveFan(),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                const ThemeArt(id: 'citypop'),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [.2, 1],
+                      colors: [
+                        Palette.deep.withValues(alpha: 0),
+                        Palette.deep.withValues(alpha: .88),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        s.makeTitle,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.makeTitle,
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.5,
+                                color: Palette.paper,
+                              ),
+                            ),
+                            Text(
+                              s.makeNote,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Palette.paper,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Text(
-                        s.makeNote,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Palette.faint,
+                      const SizedBox(width: 16),
+                      const CircleAvatar(
+                        radius: 24,
+                        backgroundColor: Palette.butter,
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 24,
+                          color: Palette.deep,
                         ),
                       ),
                     ],
@@ -732,47 +767,4 @@ class _MakeCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 만들기 카드 앞에 겹쳐 놓은 재킷 세 장입니다.
-class _SleeveFan extends StatelessWidget {
-  const _SleeveFan();
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 92,
-    height: 64,
-    child: Stack(
-      alignment: Alignment.center,
-      children: [
-        for (final (id, x, turn) in const [
-          ('drive', -18.0, -.16),
-          ('sleep', 18.0, .16),
-          ('citypop', 0.0, 0.0),
-        ])
-          Transform.translate(
-            offset: Offset(x, 0),
-            child: Transform.rotate(
-              angle: turn,
-              child: Container(
-                width: 52,
-                height: 52,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x40161A1A),
-                      blurRadius: 8,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: ThemeArt(id: id, size: 52),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }

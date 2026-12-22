@@ -46,7 +46,7 @@ Future<TrackAction?> showTrackMenu(
     color: Palette.surface,
     surfaceTintColor: Colors.transparent,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       side: const BorderSide(color: Palette.line),
     ),
     position: RelativeRect.fromRect(

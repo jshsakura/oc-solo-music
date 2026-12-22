@@ -66,7 +66,7 @@ class MakeMeter extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 14,
                       color: DeckColors.dim,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
@@ -80,14 +80,14 @@ class MakeMeter extends StatelessWidget {
                 key: const Key('job-hear'),
                 style: FilledButton.styleFrom(
                   backgroundColor: Palette.butter,
-                  foregroundColor: Palette.ink,
+                  foregroundColor: Palette.deep,
                   minimumSize: const Size(0, 54),
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                   textStyle: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -144,7 +144,7 @@ class MakeMeter extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 12,
             fontWeight: now ? FontWeight.w700 : FontWeight.w500,
             color: now ? DeckColors.text : DeckColors.dim,
           ),

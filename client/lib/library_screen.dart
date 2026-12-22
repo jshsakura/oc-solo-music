@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'widgets/crate_chip.dart';
 import 'widgets/artist_tag.dart';
 import 'widgets/scroll_header.dart';
 import 'theme.dart';
@@ -85,7 +86,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         .toList(growable: false);
     final likes = widget.tracks.where((t) => t.liked).length;
     final waiting = widget.loading && widget.tracks.isEmpty;
-    const countStyle = TextStyle(fontSize: 13, color: Palette.faint);
+    const countStyle = TextStyle(fontSize: 14, color: Palette.faint);
     return SafeArea(
       bottom: false,
       child: Column(
@@ -121,61 +122,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             style: countStyle,
                           ),
                   ),
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 20),
-                    decoration: const BoxDecoration(
-                      border: Border(bottom: BorderSide(color: Palette.line)),
-                    ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      physics: const ClampingScrollPhysics(),
-                      child: Row(
-                        children: [
-                          for (final c in crates)
-                            MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: GestureDetector(
-                                onTap: () {
-                                  if (c == crate) return;
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    _crate = c;
-                                    _page = 0;
-                                    _shownAt = DateTime.now();
-                                  });
-                                },
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
-                                  height: 36,
-                                  margin: const EdgeInsets.only(right: 18),
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: c == crate
-                                            ? Palette.ink
-                                            : Colors.transparent,
-                                        width: 2,
-                                      ),
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    _crateName(S.of(context), c),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: c == crate
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: c == crate
-                                          ? Palette.ink
-                                          : Palette.faint,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                    child: Row(
+                      children: [
+                        for (final c in crates)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: CrateChip(
+                              label: _crateName(S.of(context), c),
+                              on: c == crate,
+                              onTap: () {
+                                if (c == crate) return;
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _crate = c;
+                                  _page = 0;
+                                  _shownAt = DateTime.now();
+                                });
+                              },
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ],
@@ -251,18 +220,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ? null
                 : (d) => widget.onMenu!(t, d.globalPosition),
             child: SizedBox(
-              height: 72,
+              height: 80,
               child: Row(
                 children: [
                   Stack(
                     alignment: Alignment.center,
                     children: [
-                      Sleeve(track: t, api: widget.api, size: 56, radius: 8),
+                      Sleeve(track: t, api: widget.api, size: 64, radius: 8),
                       // 지금 곡은 표지 위에 표시해서, 모든 줄의 글자가 같은 자리에서 시작합니다.
                       if (on)
                         Container(
-                          width: 56,
-                          height: 56,
+                          width: 64,
+                          height: 64,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: const Color(0x8016161A),
@@ -298,7 +267,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             Text(
                               ' · ${formatTime(t.duration)}',
                               style: const TextStyle(
-                                fontSize: 13,
+                                fontSize: 14,
                                 height: 1.3,
                                 color: Palette.secondary,
                                 fontFeatures: [FontFeature.tabularFigures()],
@@ -376,17 +345,17 @@ class _ListSkeleton extends StatelessWidget {
           separatorBuilder: (_, _) =>
               const Divider(height: 1, color: Palette.sunk),
           itemBuilder: (_, i) => SizedBox(
-            height: 72,
+            height: 80,
             child: Row(
               children: [
-                const Bone(width: 56, height: 56, radius: 8),
+                const Bone(width: 64, height: 64, radius: 8),
                 const SizedBox(width: 14),
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     TextBone(
-                      style: const TextStyle(fontSize: 15),
+                      style: const TextStyle(fontSize: 16),
                       width: text * _titleWidths[i],
                     ),
                     TextBone(

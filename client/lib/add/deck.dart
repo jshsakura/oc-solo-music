@@ -8,7 +8,7 @@ import '../theme.dart';
 import '../widgets/skeleton.dart';
 import 'make_meter.dart';
 
-/// 데크만 어두운 기기처럼 그려 밝은 화면에서 눈에 띄게 합니다.
+/// 녹음기의 색입니다.
 abstract final class DeckColors {
   static const body = Color(0xFF1C1B1E);
   static const raised = Color(0xFF2A292D);
@@ -91,10 +91,10 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
       decoration: BoxDecoration(
         color: DeckColors.body,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x2616161A),
+            color: Color(0x66000000),
             blurRadius: 18,
             offset: Offset(0, 6),
           ),
@@ -111,7 +111,7 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
                 Text(
                   s.nextCount(widget.waiting),
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: DeckColors.dim,
                   ),
@@ -138,7 +138,7 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
                           fallback: const SizedBox.shrink(),
                           placeholder: Bone(
                             radius: 0,
-                            color: Palette.ink.withValues(alpha: .12),
+                            color: Palette.deep.withValues(alpha: .12),
                           ),
                         )
                       : null,
@@ -151,7 +151,7 @@ class _DeckState extends State<Deck> with SingleTickerProviderStateMixin {
               ? Text(
                   widget.waiting > 0 ? s.preparingNext : s.idle,
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: DeckColors.dim,
                   ),
@@ -193,7 +193,7 @@ class _Meter extends StatelessWidget {
                   Text(
                     s.recordingPct((p * 100).round()),
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: DeckColors.text,
                     ),
@@ -205,7 +205,7 @@ class _Meter extends StatelessWidget {
                     Text(
                       '${formatTime(p * total)} / ${formatTime(total)}',
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: DeckColors.dim,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -423,7 +423,7 @@ class _Label extends StatelessWidget {
               style: TextStyle(
                 fontSize: (height * 0.5).clamp(11.0, 17.0),
                 fontWeight: FontWeight.w800,
-                color: Palette.ink,
+                color: Palette.deep,
                 height: 1.1,
               ),
             ),

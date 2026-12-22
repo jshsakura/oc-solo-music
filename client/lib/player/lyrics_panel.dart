@@ -80,7 +80,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
           key: const Key('player-lyrics'),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: .62),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Palette.line),
           ),
           child: Column(
@@ -155,12 +155,12 @@ class _Line extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               color: Palette.ink,
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(100),
             ),
             child: Text(
               section.group(1)!,
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
               ),
@@ -173,7 +173,7 @@ class _Line extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Text(
         t,
-        style: const TextStyle(fontSize: 15, height: 1.45, color: Palette.ink),
+        style: const TextStyle(fontSize: 16, height: 1.45, color: Palette.ink),
       ),
     );
   }

@@ -243,7 +243,7 @@ abstract class S {
   String get pairShowTitle;
   String get pairNew;
   String get devicesTitle;
-  String get devicesNote;
+  String get pairCardNote;
   String get devicesNone;
   String get deviceAdd;
   String get deviceRemove;
@@ -695,7 +695,7 @@ class _Ko extends S {
   @override
   String get devicesTitle => '기기';
   @override
-  String get devicesNote => 'QR로 연결한 폰과 컴퓨터입니다';
+  String get pairCardNote => '폰으로 QR을 찍으면 바로 이어집니다';
   @override
   String get devicesNone => '아직 연결한 기기가 없습니다';
   @override
@@ -1202,7 +1202,7 @@ class _En extends S {
   @override
   String get devicesTitle => 'Devices';
   @override
-  String get devicesNote => 'Phones and computers paired with a QR';
+  String get pairCardNote => 'Scan the QR with your phone to connect';
   @override
   String get devicesNone => 'No devices paired yet';
   @override
@@ -1685,7 +1685,7 @@ class _Ja extends S {
   @override
   String get devicesTitle => '端末';
   @override
-  String get devicesNote => 'QR で接続したスマホとパソコンです';
+  String get pairCardNote => 'スマホで QR を読むとすぐにつながります';
   @override
   String get devicesNone => '接続した端末はまだありません';
   @override

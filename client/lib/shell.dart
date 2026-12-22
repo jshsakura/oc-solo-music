@@ -419,12 +419,12 @@ class _SideBar extends StatelessWidget {
                     ),
                   ],
                 ),
-                style: letterStyle(34),
+                style: letterStyle(34, color: Palette.ink),
               ),
             ),
             Stack(
               children: [
-                // 고른 탭 뒤의 검은 알약이 탭 사이를 미끄러져 옮겨 갑니다.
+                // 고른 탭 뒤의 노란 알약이 탭 사이를 미끄러져 옮겨 갑니다.
                 AnimatedPositioned(
                   duration: reducedMotion(context)
                       ? Duration.zero
@@ -436,7 +436,7 @@ class _SideBar extends StatelessWidget {
                   height: _sideRow - 4,
                   child: const DecoratedBox(
                     decoration: ShapeDecoration(
-                      color: Palette.ink,
+                      color: Palette.butter,
                       shape: StadiumBorder(),
                     ),
                   ),
@@ -506,7 +506,7 @@ class _SideItem extends StatelessWidget {
                 icon: icon,
                 on: on,
                 size: 22,
-                color: on ? Palette.ground : Palette.secondary,
+                color: on ? Palette.deep : Palette.secondary,
               ),
             ),
             const SizedBox(width: 12),
@@ -515,7 +515,7 @@ class _SideItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                color: on ? Palette.ground : Palette.secondary,
+                color: on ? Palette.deep : Palette.secondary,
               ),
               child: Text(label),
             ),
@@ -570,7 +570,7 @@ class _BottomBar extends StatelessWidget {
                     height: 56,
                     decoration: BoxDecoration(
                       color: Palette.butter,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
                           color: Palette.butter.withValues(alpha: .45),
@@ -607,7 +607,7 @@ class _BottomBar extends StatelessWidget {
                                   on: t == current,
                                   size: 24,
                                   color: t == current
-                                      ? Palette.ink
+                                      ? Palette.deep
                                       : Palette.faint,
                                 ),
                               ),
@@ -615,12 +615,12 @@ class _BottomBar extends StatelessWidget {
                               AnimatedDefaultTextStyle(
                                 duration: const Duration(milliseconds: 220),
                                 style: TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 12,
                                   fontWeight: t == current
                                       ? FontWeight.w700
                                       : FontWeight.w500,
                                   color: t == current
-                                      ? Palette.ink
+                                      ? Palette.deep
                                       : Palette.faint,
                                 ),
                                 child: Text(_tabOf(S.of(context), t).$2),

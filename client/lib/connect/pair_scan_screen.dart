@@ -81,10 +81,10 @@ class _PairScanScreenState extends State<PairScanScreen> {
   Widget build(BuildContext context) {
     final s = S.of(context);
     return Scaffold(
-      backgroundColor: Palette.ink,
+      backgroundColor: Palette.ground,
       appBar: AppBar(
-        backgroundColor: Palette.ink,
-        foregroundColor: Palette.ground,
+        backgroundColor: Palette.ground,
+        foregroundColor: Palette.ink,
         title: Text(s.pairScan),
       ),
       body: Stack(
@@ -99,7 +99,7 @@ class _PairScanScreenState extends State<PairScanScreen> {
                   child: Text(
                     s.pairCameraDenied,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Palette.ground),
+                    style: const TextStyle(color: Palette.ink),
                   ),
                 ),
               ),
@@ -132,7 +132,7 @@ class _PairScanScreenState extends State<PairScanScreen> {
                   Expanded(
                     child: Text(
                       _note ?? s.pairScanHint,
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: 14),
                     ),
                   ),
                 ],

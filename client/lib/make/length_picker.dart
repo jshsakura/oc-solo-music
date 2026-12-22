@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../l10n.dart';
 import '../theme.dart';
-import '../widgets/night_page.dart';
 import 'make_parts.dart';
 
 /// 곡 길이를 30초 단위로 고릅니다. 맨 왼쪽은 곡에 맞춰 알아서 정하는 자리입니다.
@@ -43,7 +42,7 @@ class LengthPicker extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: Night.text,
+                color: Palette.ink,
                 fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
@@ -53,13 +52,13 @@ class LengthPicker extends StatelessWidget {
           data: SliderThemeData(
             trackHeight: 6,
             activeTrackColor: Palette.butter,
-            inactiveTrackColor: Night.line,
+            inactiveTrackColor: Palette.line,
             thumbColor: Palette.butter,
             overlayColor: Palette.butter.withValues(alpha: .25),
-            valueIndicatorColor: Night.text,
+            valueIndicatorColor: Palette.ink,
             valueIndicatorTextStyle: const TextStyle(
               fontWeight: FontWeight.w700,
-              color: Palette.ink,
+              color: Palette.deep,
             ),
             activeTickMarkColor: Colors.transparent,
             inactiveTickMarkColor: Colors.transparent,
@@ -95,6 +94,8 @@ class LengthPicker extends StatelessWidget {
     );
   }
 
-  Widget _end(String text) =>
-      Text(text, style: const TextStyle(fontSize: 12.5, color: Night.dim));
+  Widget _end(String text) => Text(
+    text,
+    style: const TextStyle(fontSize: 12, color: Palette.secondary),
+  );
 }
