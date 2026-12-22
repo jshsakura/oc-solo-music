@@ -12,6 +12,7 @@ import 'player/player_screen.dart';
 import 'player_controller.dart';
 import 'theme.dart';
 import 'widgets/download.dart';
+import 'widgets/share_sheet.dart';
 import 'widgets/tab_swap.dart';
 import 'widgets/motion.dart';
 import 'widgets/motion_math.dart';
@@ -155,6 +156,9 @@ class _ShellState extends State<Shell> {
               ],
             );
           }
+        case TrackAction.share:
+          await showShareSheet(context, track: t, api: widget.api);
+          await _load();
         case TrackAction.download:
           await downloadTrack(widget.api, t.id);
         case TrackAction.remove:

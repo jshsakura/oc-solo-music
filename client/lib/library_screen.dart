@@ -305,6 +305,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
+                            if (t.shared) ...[
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.link_rounded,
+                                key: Key('song-shared-${t.id}'),
+                                size: 16,
+                                color: Palette.secondary,
+                                semanticLabel: S.of(context).menuShare,
+                              ),
+                            ],
                           ],
                         ),
                       ],

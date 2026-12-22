@@ -15,6 +15,7 @@ class Track {
     required this.hasCover,
     required this.liked,
     this.hasLyrics = false,
+    this.shared = false,
   });
 
   factory Track.fromJson(Map<String, dynamic> json) => Track(
@@ -26,6 +27,7 @@ class Track {
     hasCover: json['cover'] == true,
     liked: json['liked'] == true,
     hasLyrics: json['lyrics'] == true,
+    shared: json['shared'] == true,
   );
 
   final String id;
@@ -38,6 +40,9 @@ class Track {
 
   /// 수노에서 가사를 받아 둔 곡입니다. 연주곡이면 false 입니다.
   final bool hasLyrics;
+
+  /// 로그인 없이 들을 수 있는 링크가 켜져 있습니다.
+  final bool shared;
 
   /// 표지가 없을 때 판 라벨에 크게 쓰는 첫 글자입니다.
   String get letter => title.isEmpty
@@ -53,6 +58,7 @@ class Track {
     hasCover: hasCover,
     liked: value,
     hasLyrics: hasLyrics,
+    shared: shared,
   );
 }
 
@@ -178,6 +184,7 @@ enum ApiFail {
   make,
   snippet,
   download,
+  share,
 }
 
 /// 서버가 이 요청을 누구로 보는지입니다.
@@ -426,6 +433,22 @@ class Api {
   );
 
   Uri downloadUri(String id) => _at('/api/download/${Uri.encodeComponent(id)}');
+
+  /// 로그인 없이 이 곡을 들을 수 있는 주소입니다. 이미 공유한 곡이면 쓰던 주소를 줍니다.
+  Future<String> share(String id) async {
+    final body = await _json(
+      _client.post(_at('/api/share/${Uri.encodeComponent(id)}')),
+      ApiFail.share,
+    );
+    final url = body is Map ? body['url'] : null;
+    if (url is! String) throw ApiException(ApiFail.share);
+    return url;
+  }
+
+  Future<void> unshare(String id) => _json(
+    _client.delete(_at('/api/share/${Uri.encodeComponent(id)}')),
+    ApiFail.share,
+  );
 
   /// 로그인 없이도 잠깐 받을 수 있는 주소입니다. 앱이 브라우저로 받을 때 씁니다.
   Future<Uri> ticketedDownload(String id) async {
