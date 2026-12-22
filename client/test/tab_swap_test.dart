@@ -27,7 +27,7 @@ void main() {
   ) async {
     final created = <int>[];
     Widget at(bool active) => MaterialApp(
-      home: TabSwap(active: active, from: 1, child: _Counted(created)),
+      home: TabSwap(active: active, child: _Counted(created)),
     );
 
     await tester.pumpWidget(at(false));

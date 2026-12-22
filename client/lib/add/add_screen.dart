@@ -9,6 +9,7 @@ import '../make/make_page.dart';
 import '../make/theme_art.dart';
 import '../l10n.dart';
 import '../theme.dart';
+import '../widgets/motion.dart';
 import '../widgets/pager.dart';
 import '../widgets/skeleton.dart';
 import 'deck.dart';
@@ -280,14 +281,19 @@ class _AddScreenState extends State<AddScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const _HistoryTitle(),
-                          for (final j in history.items)
-                            _JobRow(
-                              job: j,
-                              onCancel: () => w.cancel(j),
-                              onRetry: () => w.retry(j),
-                              onRemake: j.prompt == null
-                                  ? null
-                                  : () => _openMake(from: j.prompt),
+                          for (final (i, j) in history.items.indexed)
+                            Appear(
+                              key: ValueKey((history.page, j.id)),
+                              index: i,
+                              rise: 20,
+                              child: _JobRow(
+                                job: j,
+                                onCancel: () => w.cancel(j),
+                                onRetry: () => w.retry(j),
+                                onRemake: j.prompt == null
+                                    ? null
+                                    : () => _openMake(from: j.prompt),
+                              ),
                             ),
                           Pager(
                             page: history.page,

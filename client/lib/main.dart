@@ -9,6 +9,7 @@ import 'boot/ready.dart';
 import 'connect/server_store.dart';
 import 'connect/setup_screen.dart';
 import 'l10n.dart';
+import 'platform/safe_area.dart';
 import 'shell.dart';
 import 'theme.dart';
 
@@ -77,10 +78,20 @@ class _SoloAppState extends State<SoloApp> {
     localeListResolutionCallback: S.resolve,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     onGenerateTitle: (_) => 'Solo',
-    builder: (context, child) => Theme(
-      data: buildTheme(Localizations.localeOf(context).languageCode),
-      child: child!,
-    ),
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      final insets = browserInsets();
+      return MediaQuery(
+        data: media.copyWith(
+          padding: media.padding + insets,
+          viewPadding: media.viewPadding + insets,
+        ),
+        child: Theme(
+          data: buildTheme(Localizations.localeOf(context).languageCode),
+          child: child!,
+        ),
+      );
+    },
     home: _api == null
         ? SetupScreen(onConnected: (api) => setState(() => _api = api))
         : Shell(
