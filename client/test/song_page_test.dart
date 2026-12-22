@@ -56,6 +56,42 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('short genres, tempo and sound quality read at a glance', (
+    t,
+  ) async {
+    final style = 'Warm city pop with a long story. ' * 12;
+    await open(
+      t,
+      _FakeApi(
+        () async => TrackInfo(
+          genre: style,
+          genres: const ['City Pop', 'Funk'],
+          lyrics: '[Verse 1]\nHello',
+          bpm: 104,
+          key: 'B♭ minor',
+          format: 'MP3',
+          bitrate: 320,
+          sampleRate: 44100,
+          size: 9200000,
+        ),
+      ),
+    );
+    for (final text in [
+      'City Pop',
+      '104 BPM',
+      'B♭ minor',
+      'MP3 · 320 kbps · 44.1 kHz',
+      '9.2 MB',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.textContaining('[Verse 1]'), findsNothing);
+    expect(find.text(style), findsNothing, reason: 'folded');
+    await t.tap(find.text('Show more'));
+    await t.pump();
+    expect(find.text(style), findsOneWidget);
+  });
+
   testWidgets('a suno song shows its style and lyrics, each copyable', (
     t,
   ) async {

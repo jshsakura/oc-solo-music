@@ -6,6 +6,7 @@ import 'widgets/artist_tag.dart';
 import 'widgets/scroll_header.dart';
 import 'theme.dart';
 import 'widgets/motion.dart';
+import 'widgets/pager.dart';
 import 'widgets/skeleton.dart';
 import 'widgets/sleeve.dart';
 import 'widgets/track_menu.dart';
@@ -64,6 +65,8 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   Crate _crate = Crate.all;
+  int _page = 0;
+  static const _pageSize = 15;
 
   /// 줄이 차례로 들어오기 시작한 때입니다. 분류를 바꾸면 다시 셉니다.
   DateTime _shownAt = DateTime.now();
@@ -137,6 +140,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   HapticFeedback.selectionClick();
                                   setState(() {
                                     _crate = c;
+                                    _page = 0;
                                     _shownAt = DateTime.now();
                                   });
                                 },
@@ -211,13 +215,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       );
     }
+    final slice = PageSlice(shown, _page, _pageSize);
     return ListView.separated(
-      key: ValueKey(crate),
+      key: ValueKey((crate, slice.page)),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-      itemCount: shown.length,
+      itemCount: slice.items.length + (slice.pages > 1 ? 1 : 0),
       separatorBuilder: (_, _) => const Divider(height: 1, color: Palette.sunk),
       itemBuilder: (context, i) {
-        final t = shown[i];
+        if (i == slice.items.length) {
+          return Pager(
+            page: slice.page,
+            pages: slice.pages,
+            onPage: (p) => setState(() {
+              _page = p;
+              _shownAt = DateTime.now();
+            }),
+          );
+        }
+        final t = slice.items[i];
         final on = t.id == widget.currentId;
         return Appear(
           key: ValueKey(t.id),
@@ -227,7 +242,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             scale: .97,
             onTap: () {
               HapticFeedback.lightImpact();
-              widget.onPlay(shown, i);
+              widget.onPlay(shown, slice.start + i);
             },
             onLongPress: widget.onMenu == null
                 ? null

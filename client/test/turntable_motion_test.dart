@@ -12,6 +12,42 @@ double _runSpin(double speed, double target, double secs) {
 }
 
 void main() {
+  group('letting go of the record', () {
+    ({double secs, double turned}) coast(double speed) {
+      var secs = 0.0, turned = 0.0;
+      while ((speed - normalSpeed).abs() > coastDone && secs < 20) {
+        speed = coastStep(speed, normalSpeed, _frame);
+        turned += speed * _frame;
+        secs += _frame;
+      }
+      return (secs: secs, turned: turned / normalSpeed);
+    }
+
+    test('from a still hand the song is back within a third of a second', () {
+      expect(coast(0).secs, lessThan(.34));
+      expect(coast(-100).secs, lessThan(.45));
+    });
+
+    test('a backwards fling rewinds for seconds, further when harder', () {
+      expect(coast(-600).turned, lessThan(-3));
+      expect(coast(-1500).turned, lessThan(-12));
+      expect(coast(-flingMax).secs, lessThan(8));
+    });
+
+    test('only the motion around the spindle counts as a fling', () {
+      const right = Offset(100, 0);
+      expect(flingSpeed(right, const Offset(0, -500)), closeTo(-286, 1));
+      expect(flingSpeed(right, const Offset(900, 0)), 0);
+      expect(flingSpeed(Offset.zero, const Offset(900, 900)), 0);
+      expect(flingSpeed(right, const Offset(0, 9000)), flingMax);
+    });
+  });
+
+  test('a slow hand can place the needle just inside the first groove', () {
+    expect(armDropFraction(armStart + .5), 0);
+    expect(armDropFraction(armStart + .5, fine: true), closeTo(.0217, .001));
+  });
+
   group('spinStep', () {
     test('spins up gradually and reaches 33 rpm within a second', () {
       final early = _runSpin(0, normalSpeed, 0.3);

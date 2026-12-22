@@ -24,6 +24,7 @@ class PlayerController extends ChangeNotifier {
         onPause: pause,
         onNext: () => unawaited(skip(1)),
         onPrevious: () => unawaited(shownSecs > 3 ? seekSecs(0) : skip(-1)),
+        onSeek: (secs) => unawaited(seekSecs(secs)),
       );
     }
   }
@@ -269,6 +270,10 @@ class PlayerController extends ChangeNotifier {
             id: track.id,
             title: track.title,
             artist: track.artist,
+            album: 'Solo',
+            duration: track.duration > 0
+                ? Duration(milliseconds: (track.duration * 1000).round())
+                : null,
             artUri: track.hasCover ? api.coverUri(track) : null,
             artHeaders: auth,
           ),

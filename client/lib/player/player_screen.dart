@@ -157,6 +157,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               final lyrics =
                                   (track?.hasLyrics ?? false) &&
                                   inner.maxHeight - deckH - _belowDeck > 140;
+                              // 가사를 띄울 만큼은 아니어도 자리가 남으면 파형을 키우고 사이를 고르게 벌려 채웁니다.
+                              final deckFull =
+                                  min(
+                                    inner.maxWidth,
+                                    Turntable.size.width * 1.2,
+                                  ) *
+                                  Turntable.size.height /
+                                  Turntable.size.width;
+                              final spare = lyrics || compact
+                                  ? 0.0
+                                  : (inner.maxHeight - deckFull - _belowDeck)
+                                        .clamp(0.0, 120.0);
+                              final air = spare * .15;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -180,30 +193,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                               stage: _stage,
                                             ),
                                           ),
-                                          // 방금 한 동작이나 열 수 없다는 말만 잠깐 띄웁니다.
-                                          if (c.error != null || _hint != null)
-                                            Positioned(
-                                              top: 12,
-                                              left: 12,
-                                              right: 12,
-                                              child: IgnorePointer(
-                                                child: Center(
-                                                  child: _HintChip(
-                                                    text: c.error != null
-                                                        ? S
-                                                              .of(context)
-                                                              .cannotOpen
-                                                        : _hint!,
-                                                    bad: c.error != null,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
                                         ],
                                       ),
                                     ),
                                   ),
-                                  SizedBox(height: gap + 4),
+                                  SizedBox(height: gap + 4 + air),
                                   LoadSwitch(
                                     loading: waiting,
                                     alignment: Alignment.topLeft,
@@ -226,35 +220,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                           const SizedBox(height: 6),
                                           Align(
                                             alignment: Alignment.centerLeft,
-                                            child: track == null
-                                                ? Text(
-                                                    S
-                                                        .of(context)
-                                                        .pickFromLibrary,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: artistStyle,
-                                                  )
-                                                : ArtistTag(
-                                                    track.artist,
-                                                    large: true,
-                                                  ),
+                                            child: _HintLine(
+                                              hint: c.error != null
+                                                  ? S.of(context).cannotOpen
+                                                  : _hint,
+                                              bad: c.error != null,
+                                              child: track == null
+                                                  ? Text(
+                                                      S
+                                                          .of(context)
+                                                          .pickFromLibrary,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: artistStyle,
+                                                    )
+                                                  : ArtistTag(
+                                                      track.artist,
+                                                      large: true,
+                                                    ),
+                                            ),
                                           ),
                                         ],
                                       ),
                                     ),
                                   ),
-                                  SizedBox(height: gap),
+                                  SizedBox(height: gap + air),
                                   SeekBar(
                                     ctl: c,
                                     height: compact
                                         ? 28
                                         : box.maxHeight < 740
                                         ? 40
-                                        : 56,
+                                        : 56 + min(40, spare * .4),
                                   ),
-                                  SizedBox(height: compact ? 4 : 10),
+                                  SizedBox(height: (compact ? 4 : 10) + air),
                                   CrateRow(
                                     ctl: c,
                                     onPrev: _prev,
@@ -306,48 +306,37 @@ class _TitleSkeleton extends StatelessWidget {
   );
 }
 
-/// 오른쪽 안내 문구입니다. 반투명 흰 알약에 담고, 바뀔 때 살짝 갈아 끼웁니다.
-class _HintChip extends StatelessWidget {
-  const _HintChip({required this.text, required this.bad});
+/// 아티스트 이름 자리입니다. 방금 한 동작이 있으면 잠깐 그 말로 바뀌었다가 이름으로 돌아옵니다.
+/// 판 위에 아무것도 띄우지 않으려고 이 줄을 빌립니다.
+class _HintLine extends StatelessWidget {
+  const _HintLine({required this.hint, required this.bad, required this.child});
 
-  final String text;
+  final String? hint;
   final bool bad;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: const Duration(milliseconds: 220),
-    child: Container(
-      key: ValueKey(text),
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      decoration: BoxDecoration(
-        color: bad ? const Color(0xFFF8E3E1) : const Color(0xF2FFFFFF),
-        borderRadius: BorderRadius.circular(100),
-        border: Border.all(color: bad ? const Color(0x40CC3E34) : Palette.line),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            bad ? Icons.error_outline_rounded : Icons.touch_app_outlined,
-            size: 13,
-            color: bad ? Palette.bad : Palette.faint,
-          ),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: bad ? Palette.bad : Palette.secondary,
-              ),
+    duration: reducedMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180),
+    layoutBuilder: (current, previous) => Stack(
+      alignment: Alignment.centerLeft,
+      children: [...previous, ?current],
+    ),
+    child: hint == null
+        ? KeyedSubtree(key: const ValueKey(''), child: child)
+        : Text(
+            hint!,
+            key: ValueKey(hint),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: bad ? Palette.bad : Palette.ink,
             ),
           ),
-        ],
-      ),
-    ),
   );
 }
 

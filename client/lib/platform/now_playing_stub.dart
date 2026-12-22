@@ -10,4 +10,5 @@ void bindNowPlayingActions({
   required void Function() onPause,
   required void Function() onNext,
   required void Function() onPrevious,
+  required void Function(double secs) onSeek,
 }) {}

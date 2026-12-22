@@ -12,6 +12,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import closing
+from collections.abc import Sequence
 from pathlib import Path
 
 SCHEMA = """
@@ -61,16 +62,19 @@ def shared_ids(lib: Path) -> set[str]:
         return {r[0] for r in db.execute("SELECT track_id FROM shares")}
 
 
-def render(*, lang: str, title: str, artist: str, seconds: float, base: str, origin: str, cover: bool) -> str:
+def render(*, lang: str, title: str, artist: str, seconds: float, base: str, origin: str, cover: bool,
+           genres: Sequence[str] = ()) -> str:
     """제목과 아티스트는 올린 파일에서 온 글이라 모두 이스케이프합니다."""
     length = int(seconds or 0)
     values = {
         "LANG": lang, "TITLE": title, "ARTIST": artist or "Solo", "LETTER": (title.strip() or "?")[0].upper(),
         "SECONDS": str(length), "LENGTH": f"{length // 60}:{length % 60:02d}", "AUDIO": f"{base}/audio",
+        "URL": f"{origin}{base}", "ABOUT": " · ".join([artist or "Solo", *genres]),
         "IMAGE": f"{origin}{base}/cover" if cover else f"{origin}{base}/preview", **WORDS.get(lang, WORDS["en"]),
     }
     safe = {k: html.escape(v, quote=True) for k, v in values.items()}
     safe["COVER"] = f'<img src="{html.escape(base, quote=True)}/cover" alt="">' if cover else ""
+    safe["GENRES"] = "".join(f"<li>{html.escape(g)}</li>" for g in genres)
     page = PAGE.read_text(encoding="utf-8")
     # 스크립트 안의 글자는 HTML 이 아니라 JS 문자열로 넣어야 작은따옴표가 그대로 보입니다.
     for key in ("PLAY", "PAUSE"):

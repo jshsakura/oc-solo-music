@@ -41,12 +41,12 @@
     #splash.gone { opacity: 0; visibility: hidden; }
     #splash .player { flex: 1; min-height: 0; padding: 16px 20px 0; box-sizing: border-box; display: flex; flex-direction: column; }
     #splash .deck { display: block; flex: none; width: 100%; max-width: 350px; aspect-ratio: 350 / 342; align-self: center; height: auto; border-radius: 22px; box-shadow: 0 10px 24px rgba(22,22,26,.16); }
-    #splash .crate { display: flex; gap: 10px; height: 72px; margin-top: 31px; flex: none; }
+    #splash .crate { display: flex; gap: 10px; height: 72px; margin-top: calc(31px + var(--air, 0px)); flex: none; }
     #splash .crate .sk { flex: 1; border-radius: 16px; }
-    #splash .t1 { height: 24px; width: 60%; border-radius: 8px; margin-top: 23px; flex: none; }
+    #splash .t1 { height: 24px; width: 60%; border-radius: 8px; margin-top: calc(23px + var(--air, 0px)); flex: none; }
     #splash .t2 { height: 16px; width: 84px; border-radius: 6px; margin-top: 12px; flex: none; }
-    #splash .line { height: 56px; width: 100%; border-radius: 8px; margin-top: 18px; flex: none; }
-    #splash .grow { flex: 1; min-height: 29px; }
+    #splash .line { height: calc(56px + var(--wave, 0px)); width: 100%; border-radius: 8px; margin-top: calc(18px + var(--air, 0px)); flex: none; }
+    #splash .grow { flex: 1; min-height: 16px; }
     #splash .ctl { height: 56px; border-radius: 100px; margin-bottom: 14px; flex: none; }
     /* 앱과 같이 재생 칸의 키가 640 보다 작으면 틈을 줄입니다. 값은 앱 화면을 재서 맞췄습니다. */
     #splash .cmp { padding-top: 8px; }
@@ -111,6 +111,13 @@
     // 다른 조각의 높이를 뺀 나머지가 턴테이블 몫입니다.
     (function () {
       var p = document.querySelector('#splash .player'), d = p.querySelector('.deck');
+      // 앱(player_screen.dart)처럼 폰에서 남는 높이를 파형과 사이에 나눠 줍니다.
+      if (innerWidth < 900 && p.clientHeight >= 640) {
+        var spare = p.clientHeight - 102 - Math.min(p.clientWidth - 40, 350) * 342 / 350 - 240;
+        spare = Math.max(0, Math.min(120, spare));
+        p.style.setProperty('--air', spare * .15 + 'px');
+        p.style.setProperty('--wave', Math.min(40, spare * .4) + 'px');
+      }
       function px(v) { return parseFloat(v) || 0; }
       function fit() {
         if (!p.isConnected) { window.removeEventListener('resize', fit); return; }

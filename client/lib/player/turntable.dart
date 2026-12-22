@@ -72,7 +72,9 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
   /// 손에서 놓인 판이 아직 제 속도로 돌아오지 않았습니다.
   bool _coasting = false;
   int? _tickCell;
-  final List<(double, int)> _samples = [];
+
+  /// 판을 돌리는 손끝이 마지막으로 있던 자리입니다. 판 가운데에서 잽니다.
+  Offset _hand = Offset.zero;
 
   String? _trackId;
   bool _wasPlaying = false;
@@ -186,7 +188,9 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     } else {
       if (_lastAngle == null) {
         final to = _c.playing ? normalSpeed * _c.pitch : 0.0;
-        _speed = spinStep(_speed, to, dt);
+        _speed = _coasting
+            ? coastStep(_speed, to, dt)
+            : spinStep(_speed, to, dt);
         _rot = (_rot + _speed * dt) % 360;
         if (_coasting) _coast(to, dt);
       }
@@ -440,7 +444,6 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
   void _discStart(DragStartDetails d) {
     _lastAngle = _angleAt(d.localPosition);
     _tickCell = null;
-    _samples.clear();
     _lastMicros = _handWatch.elapsedMicroseconds;
     _coasting = false;
     _speed = 0;
@@ -455,10 +458,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     if (delta < -180) delta += 360;
     _lastAngle = angle;
     _rot = (_rot + delta) % 360;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    _samples
-      ..add((delta, now))
-      ..removeWhere((s) => now - s.$2 > 100);
+    _hand = d.localPosition - const Offset(_disc / 2, _disc / 2);
     // 판이 실제로 돈 만큼만 곡이 움직입니다. 그래야 비비는 손과 소리가 맞습니다.
     final micros = _handWatch.elapsedMicroseconds;
     final dt = max(micros - _lastMicros, 4000) / 1e6;
@@ -471,10 +471,9 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     );
   }
 
-  void _discEnd(DragEndDetails _) {
+  void _discEnd(DragEndDetails d) {
     // 손을 뗀 순간의 빠르기를 그대로 이어받아 판이 관성으로 더 돌다 제 속도로 돌아옵니다.
-    final span = _samples.fold<double>(0, (a, s) => a + s.$1);
-    _speed = (span * 10).clamp(-900.0, 1400.0);
+    _speed = flingSpeed(_hand, d.velocity.pixelsPerSecond);
     _lastAngle = null;
     _tickCell = null;
     if (_reduce) {
@@ -484,7 +483,9 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     }
     _wake();
     widget.onHint(
-      _speed > 400
+      _speed < -flingGrip
+          ? S.of(context).rewinding
+          : _speed > 400
           ? S.of(context).spunFast
           : (_c.playing ? S.of(context).playing : S.of(context).tapToPlay),
     );
@@ -517,6 +518,8 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
       _armMicros = now;
       final delta = finger - _fingerAngle;
       final gain = fineGain(delta / dt);
+      // 처음에 붙어 있던 바늘은 바깥 홈에서부터 안쪽으로 움직입니다.
+      if (_snapped && delta > 0) _armFree = max(_armFree, armStart);
       _armFree = (_armFree + delta * gain).clamp(0.0, armMax);
       if (delta != 0) _fine = gain < 0.5;
     }
@@ -528,7 +531,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     if (!_armDragging) setState(() => _armDragging = true);
     _c.openFine();
     final raw = _armFollow(local, start: start);
-    final at = armDropFraction(raw);
+    final at = armDropFraction(raw, fine: _fine);
     final snapped = at == 0;
     // 처음 근처에 들고 오면 바늘이 바깥 홈에 딸깍 붙습니다.
     _arm = snapped ? armStart : raw;

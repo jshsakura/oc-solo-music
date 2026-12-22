@@ -57,6 +57,13 @@ class _Details extends StatelessWidget {
       (s.infoAlbum, info.album),
       (s.infoYear, info.year),
       (s.infoLength, info.duration > 0 ? formatTime(info.duration) : ''),
+      (s.infoTempo, info.bpm > 0 ? '${info.bpm} BPM' : ''),
+      (s.infoKey, info.key),
+      (s.infoQuality, info.quality),
+      (
+        s.infoSize,
+        info.size > 0 ? '${(info.size / 1e6).toStringAsFixed(1)} MB' : '',
+      ),
       (s.infoAdded, _day(info.added)),
       (s.infoModel, info.sunoModel),
     ].where((r) => r.$2.isNotEmpty).toList();
@@ -67,8 +74,22 @@ class _Details extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (info.genres.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final g in info.genres) _Chip(g)],
+            ),
+          ),
         if (info.genre.isNotEmpty)
-          _Block(label: fromSuno ? s.infoStyle : s.infoGenre, text: info.genre),
+          _Block(
+            label: fromSuno || info.genres.isNotEmpty
+                ? s.infoStyle
+                : s.infoGenre,
+            text: info.genre,
+          ),
         if (info.lyrics.isNotEmpty)
           _Block(label: s.lyricsLabel, text: info.lyrics),
         const SizedBox(height: 28),
@@ -102,8 +123,11 @@ class _Row extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 13),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: Night.line)),
+    ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -114,7 +138,11 @@ class _Row extends StatelessWidget {
         Expanded(
           child: SelectableText(
             value,
-            style: const TextStyle(color: Night.text),
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              color: Night.text,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],
@@ -136,6 +164,38 @@ class _Block extends StatefulWidget {
 
 class _BlockState extends State<_Block> {
   var _copied = false;
+  var _open = false;
+
+  /// 줄바꿈 없이 길게 이어진 스타일 글은 앞부분만 보이고 접어 둡니다. 가사는 접지 않습니다.
+  static const _fold = 180;
+  static final _section = RegExp(r'^\s*\[(.+)\]\s*$');
+
+  bool get _long =>
+      widget.text.length > _fold * 1.3 && !widget.text.contains('\n');
+
+  String get _short =>
+      '${widget.text.characters.take(_fold).toString().trimRight()}…';
+
+  /// 가사의 [Verse 1] 같은 줄은 노래하는 말이 아니라 자리 이름이라 작고 흐리게 씁니다.
+  static List<TextSpan> _lines(String text) {
+    final lines = text.split('\n');
+    return [
+      for (final (i, line) in lines.indexed)
+        TextSpan(
+          text:
+              (_section.firstMatch(line)?[1] ?? line) +
+              (i == lines.length - 1 ? '' : '\n'),
+          style: _section.hasMatch(line)
+              ? const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Night.dim,
+                )
+              : null,
+        ),
+    ];
+  }
+
   Timer? _reset;
 
   Future<void> _copy() async {
@@ -187,12 +247,42 @@ class _BlockState extends State<_Block> {
             ),
           ],
         ),
-        SelectableText(
-          widget.text,
+        SelectableText.rich(
+          TextSpan(children: _lines(_open || !_long ? widget.text : _short)),
           style: const TextStyle(fontSize: 16, height: 1.65, color: Night.text),
         ),
+        if (_long)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Night.dim,
+                padding: EdgeInsets.zero,
+              ),
+              onPressed: () => setState(() => _open = !_open),
+              child: Text(
+                _open ? S.of(context).showLess : S.of(context).showMore,
+              ),
+            ),
+          ),
       ],
     ),
+  );
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    decoration: BoxDecoration(
+      color: Night.raised,
+      borderRadius: BorderRadius.circular(100),
+    ),
+    child: Text(text, style: const TextStyle(fontSize: 14, color: Night.text)),
   );
 }
 

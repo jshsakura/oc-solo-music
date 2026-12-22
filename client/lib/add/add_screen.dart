@@ -9,6 +9,7 @@ import '../make/make_page.dart';
 import '../make/theme_art.dart';
 import '../l10n.dart';
 import '../theme.dart';
+import '../widgets/pager.dart';
 import '../widgets/skeleton.dart';
 import 'deck.dart';
 import 'jobs_watch.dart';
@@ -42,6 +43,10 @@ class AddScreen extends StatefulWidget {
 }
 
 class _AddScreenState extends State<AddScreen> {
+  /// 작업 기록에서 보고 있는 쪽입니다.
+  int _page = 0;
+  static const _pageSize = 6;
+
   final _input = TextEditingController();
   final _focus = FocusNode();
   bool _sending = false;
@@ -206,7 +211,11 @@ class _AddScreenState extends State<AddScreen> {
         listenable: widget.watch,
         builder: (context, _) {
           final w = widget.watch;
-          final history = w.jobs.where((j) => !j.isRunning).toList();
+          final history = PageSlice(
+            w.jobs.where((j) => !j.isRunning).toList(),
+            _page,
+            _pageSize,
+          );
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
@@ -265,13 +274,13 @@ class _AddScreenState extends State<AddScreen> {
               LoadSwitch(
                 loading: !w.loaded,
                 skeleton: const _HistorySkeleton(),
-                child: history.isEmpty
+                child: history.items.isEmpty
                     ? const SizedBox(width: double.infinity)
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const _HistoryTitle(),
-                          for (final j in history)
+                          for (final j in history.items)
                             _JobRow(
                               job: j,
                               onCancel: () => w.cancel(j),
@@ -280,6 +289,11 @@ class _AddScreenState extends State<AddScreen> {
                                   ? null
                                   : () => _openMake(from: j.prompt),
                             ),
+                          Pager(
+                            page: history.page,
+                            pages: history.pages,
+                            onPage: (p) => setState(() => _page = p),
+                          ),
                         ],
                       ),
               ),
