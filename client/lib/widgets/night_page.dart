@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import 'motion.dart';
+import 'reveal.dart';
 
 /// 사진이 주인공인 어두운 페이지의 색입니다. 만들기와 곡 화면이 같이 씁니다.
 abstract final class Night {
@@ -17,33 +18,21 @@ abstract final class Night {
   static const bad = Color(0xFFFF8F84);
 }
 
-/// 화면을 통째로 쓰는 페이지로 넘어갑니다. 아래에서 덮는 창이 아니라 다음 화면입니다.
-Future<T?> openPage<T>(BuildContext context, Widget page) =>
-    Navigator.of(context).push<T>(
-      PageRouteBuilder<T>(
-        transitionDuration: const Duration(milliseconds: 340),
-        reverseTransitionDuration: const Duration(milliseconds: 240),
-        pageBuilder: (_, _, _) => page,
-        transitionsBuilder: (context, open, _, child) {
-          if (reducedMotion(context)) return child;
-          final eased = CurvedAnimation(
-            parent: open,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return FadeTransition(
-            opacity: eased,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(.12, 0),
-                end: Offset.zero,
-              ).animate(eased),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
+/// 화면을 통째로 쓰는 페이지로 넘어갑니다. 누른 자리에서 퍼지며 열리고, 닫으면 그 자리로 오므라듭니다.
+Future<T?> openPage<T>(BuildContext context, Widget page) {
+  final shape = revealBag.next();
+  final from = Touch.last;
+  return Navigator.of(context).push<T>(
+    PageRouteBuilder<T>(
+      transitionDuration: revealTime,
+      reverseTransitionDuration: revealBackTime,
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (context, open, _, child) => reducedMotion(context)
+          ? child
+          : Reveal(animation: open, shape: shape, from: from, child: child),
+    ),
+  );
+}
 
 /// 사진이 화면 끝까지 차고, 그 아래로 내용이 이어지는 페이지입니다.
 /// 넓은 화면에서는 사진이 왼쪽에 서고 내용만 오른쪽에서 움직입니다.
@@ -171,9 +160,14 @@ class _NightPageState extends State<NightPage> {
       constraints: const BoxConstraints(maxWidth: _column),
       child: Padding(
         padding: const EdgeInsets.only(top: 16, bottom: 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: widget.children,
+        // 사진이 열린 뒤 내용이 뒤따라 떠오릅니다.
+        child: Appear(
+          index: 4,
+          rise: 32,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: widget.children,
+          ),
         ),
       ),
     ),

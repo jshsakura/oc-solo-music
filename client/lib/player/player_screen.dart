@@ -143,32 +143,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, inner) {
-                              // 턴테이블이 제 크기로 서고도 아래에 가사 칸을 둘 만큼 남으면 그 자리에 가사를 띄웁니다.
-                              // 넓은 화면의 재생 칸처럼 키가 큰 곳에서만 해당되고, 폰에서는 턴테이블이 먼저입니다.
-                              // 가사를 띄울 때 턴테이블은 키우지 않고 제 크기(또는 폭에 맞춘 크기)로 섭니다.
+                              // 시작 화면(web/index.html)이 같은 셈을 합니다. 고치면 그쪽도 같이 고칩니다.
                               final deckW = min(
                                 inner.maxWidth,
-                                Turntable.size.width,
+                                Turntable.size.width * 1.2,
                               );
                               final deckH =
                                   deckW *
                                   Turntable.size.height /
                                   Turntable.size.width;
+                              final left = inner.maxHeight - deckH - _belowDeck;
+                              // 키가 큰 화면에서는 남는 자리에 가사를 띄웁니다.
+                              final roomy = left > 140;
                               final lyrics =
-                                  (track?.hasLyrics ?? false) &&
-                                  inner.maxHeight - deckH - _belowDeck > 140;
-                              // 가사를 띄울 만큼은 아니어도 자리가 남으면 파형을 키우고 사이를 고르게 벌려 채웁니다.
-                              final deckFull =
-                                  min(
-                                    inner.maxWidth,
-                                    Turntable.size.width * 1.2,
-                                  ) *
-                                  Turntable.size.height /
-                                  Turntable.size.width;
-                              final spare = lyrics || compact
+                                  roomy && (track?.hasLyrics ?? false);
+                              // 그만큼은 아니어도 자리가 남으면 파형을 키우고 사이를 고르게 벌려 채웁니다.
+                              final spare = roomy || compact
                                   ? 0.0
-                                  : (inner.maxHeight - deckFull - _belowDeck)
-                                        .clamp(0.0, 120.0);
+                                  : max(0.0, left);
                               final air = spare * .15;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,24 +168,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                   Flexible(
                                     fit: lyrics ? FlexFit.tight : FlexFit.loose,
                                     flex: lyrics ? 0 : 1,
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxWidth: Turntable.size.width * 1.2,
-                                      ),
-                                      child: Stack(
-                                        // 데크가 칸의 폭을 그대로 받아 양 끝까지 커집니다.
-                                        fit: StackFit.passthrough,
-                                        alignment: Alignment.topCenter,
-                                        children: [
-                                          FittedBox(
-                                            child: Turntable(
-                                              key: _turntable,
-                                              ctl: c,
-                                              onHint: _setHint,
-                                              stage: _stage,
-                                            ),
+                                    child: Align(
+                                      heightFactor: 1,
+                                      child: SizedBox(
+                                        width: deckW,
+                                        child: FittedBox(
+                                          child: Turntable(
+                                            key: _turntable,
+                                            ctl: c,
+                                            onHint: _setHint,
+                                            stage: _stage,
                                           ),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),

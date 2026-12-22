@@ -13,6 +13,7 @@ import 'player_controller.dart';
 import 'song/song_page.dart';
 import 'theme.dart';
 import 'widgets/download.dart';
+import 'widgets/reveal.dart';
 import 'widgets/tab_swap.dart';
 import 'widgets/motion.dart';
 import 'widgets/motion_math.dart';
@@ -55,8 +56,15 @@ class _ShellState extends State<Shell> {
 
   final _addOpened = ValueNotifier(0);
 
-  /// 새 탭이 들어오는 쪽입니다. 오른쪽 탭으로 가면 1, 왼쪽이면 -1 입니다.
-  int _from = 1;
+  /// 앞 화면을 아래에 남겨 두고 [t] 로 넘어갑니다. 탭을 누르든 곡을 틀든 모두 여기로 옵니다.
+  void _go(AppTab t) {
+    if (t == _tab) return;
+    setState(() {
+      _leaving = _tab;
+      _tab = t;
+    });
+  }
+
   List<Track> _tracks = const [];
   bool _loading = true;
   Object? _error;
@@ -64,6 +72,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    Touch.watch();
     _ctl.addListener(_syncLikes);
     _load();
     _jobs.start();
@@ -138,7 +147,7 @@ class _ShellState extends State<Shell> {
         case SongExit.play:
           await _playTrack(t);
         case SongExit.remade:
-          setState(() => _tab = AppTab.add);
+          _go(AppTab.add);
           await _jobs.refresh();
         case SongExit.remove:
           await _remove(t);
@@ -191,14 +200,14 @@ class _ShellState extends State<Shell> {
 
   /// 만드는 중인 곡을 앞부분부터 듣습니다. 끝나면 보관함의 곡으로 이어집니다.
   Future<void> _hear(Job job) async {
-    setState(() => _tab = AppTab.player);
+    _go(AppTab.player);
     await _ctl.load([job.liveTrack, ..._tracks], play: true);
   }
 
   Future<void> _playTrack(Track t) async {
     final i = _tracks.indexWhere((x) => x.id == t.id);
     if (i < 0) return;
-    setState(() => _tab = AppTab.player);
+    _go(AppTab.player);
     await _ctl.load(_tracks, start: i, play: true);
   }
 
@@ -254,7 +263,7 @@ class _ShellState extends State<Shell> {
         playing: _ctl.playing,
         onMenu: _menu,
         onPlay: (list, i) async {
-          setState(() => _tab = AppTab.player);
+          _go(AppTab.player);
           await _ctl.load(list, start: i, play: true);
         },
       ),
@@ -265,7 +274,7 @@ class _ShellState extends State<Shell> {
       loading: _loading,
       onMenu: _menu,
       onPlay: (list, i) async {
-        setState(() => _tab = AppTab.player);
+        _go(AppTab.player);
         await _ctl.load(list, start: i, play: true);
       },
     ),
@@ -313,7 +322,6 @@ class _ShellState extends State<Shell> {
                 enabled: shown.contains(t),
                 child: TabSwap(
                   active: t == current,
-                  from: _from,
                   onSettled: t == current ? _settled : null,
                   child: RepaintBoundary(
                     child: ColoredBox(color: Palette.ground, child: _screen(t)),
@@ -328,11 +336,7 @@ class _ShellState extends State<Shell> {
       HapticFeedback.selectionClick();
       // 탭을 누른 그 순간에 알려야 웹에서도 클립보드를 읽을 수 있습니다.
       if (t == AppTab.add) _addOpened.value++;
-      setState(() {
-        _from = t.index > current.index ? 1 : -1;
-        _leaving = current;
-        _tab = t;
-      });
+      _go(t);
     }
 
     if (!side) {
