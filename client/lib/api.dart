@@ -353,6 +353,21 @@ class Api {
   Uri _at(String path) => base.resolve(path);
 
   Uri audioUri(String id) => _at('/api/audio/${Uri.encodeComponent(id)}');
+
+  /// 곡 전체의 파형입니다. 한 바이트가 한 칸의 소리 높이입니다.
+  Future<Uint8List> peaks(String id) =>
+      _bytes('/api/peaks/${Uri.encodeComponent(id)}');
+
+  /// 판을 손으로 돌릴 때 낼 소리의 [chunk] 번째 조각입니다.
+  Future<Uint8List> pcm(String id, int chunk) =>
+      _bytes('/api/pcm/${Uri.encodeComponent(id)}/$chunk');
+
+  Future<Uint8List> _bytes(String path) async {
+    final res = await _client.get(_at(path));
+    if (res.statusCode != 200) throw http.ClientException(path);
+    return res.bodyBytes;
+  }
+
   Uri coverUri(Track track) {
     final uri = _at('/api/cover/${Uri.encodeComponent(track.id)}');
     return track.coverVersion == 0

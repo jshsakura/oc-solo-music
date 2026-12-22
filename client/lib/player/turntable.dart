@@ -40,8 +40,11 @@ class Turntable extends StatefulWidget {
 }
 
 class TurntableState extends State<Turntable> with TickerProviderStateMixin {
-  static const _discLeft = 14.0, _discTop = 34.0, _disc = 272.0;
-  static const _pivot = Offset(310, 34);
+  static const _discLeft = 24.0, _discTop = 24.0, _disc = 294.0;
+  static const _pivot = Offset(318, 32);
+
+  /// 바늘을 잡는 자리의 왼쪽 끝입니다. 그 왼쪽은 판을 돌리는 자리입니다.
+  static const _armLeft = 268.0;
 
   late final Ticker _ticker = createTicker(_tick);
   late final AnimationController _swap = AnimationController(
@@ -63,7 +66,11 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
   double _holdArm = armRest, _holdUntil = 0;
 
   double? _lastAngle;
-  double _moved = 0;
+  int _lastMicros = 0;
+  final _handWatch = Stopwatch()..start();
+
+  /// 손에서 놓인 판이 아직 제 속도로 돌아오지 않았습니다.
+  bool _coasting = false;
   int? _tickCell;
   final List<(double, int)> _samples = [];
 
@@ -172,13 +179,16 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     final target = _armTarget;
     if (_reduce) {
       if (_lastAngle == null) _speed = 0;
+      _coasting = false;
       if (!_armDragging) _arm = target;
       _armVel = _lift = _liftVel = 0;
       _rumbleT = rumbleSecs;
     } else {
       if (_lastAngle == null) {
-        _speed = spinStep(_speed, _c.playing ? normalSpeed * _c.pitch : 0, dt);
+        final to = _c.playing ? normalSpeed * _c.pitch : 0.0;
+        _speed = spinStep(_speed, to, dt);
         _rot = (_rot + _speed * dt) % 360;
+        if (_coasting) _coast(to, dt);
       }
       if (!_armDragging) {
         final a = springStep(
@@ -209,6 +219,14 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     if (_reduce || _settled(target)) _ticker.stop();
   }
 
+  /// 놓인 판이 관성으로 도는 동안 소리도 판을 따라갑니다. 거꾸로 튕겼으면 거꾸로 들리다 제 방향으로 돌아옵니다.
+  void _coast(double to, double dt) {
+    _c.turn(_speed * dt / normalSpeed, _speed / normalSpeed);
+    if ((_speed - to).abs() > coastDone) return;
+    _coasting = false;
+    unawaited(_c.letGo());
+  }
+
   /// 바늘이 판 위에 내려앉는 순간 손끝을 치고 판을 짧게 떨게 합니다.
   void _touchdown() {
     final down = !_armDragging && _lift < 0.25 && _arm >= armStart - 0.5;
@@ -220,7 +238,9 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
   }
 
   bool _settled(double target) {
-    if (_c.playing || _armDragging || _lastAngle != null) return false;
+    if (_c.playing || _armDragging || _lastAngle != null || _coasting) {
+      return false;
+    }
     final still =
         _speed == 0 &&
         (_arm - target).abs() < 0.01 &&
@@ -419,10 +439,12 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
 
   void _discStart(DragStartDetails d) {
     _lastAngle = _angleAt(d.localPosition);
-    _moved = 0;
     _tickCell = null;
     _samples.clear();
-    _c.scrubTo(_c.shownSecs);
+    _lastMicros = _handWatch.elapsedMicroseconds;
+    _coasting = false;
+    _speed = 0;
+    _c.grab();
     _wake();
   }
 
@@ -432,13 +454,17 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
     _lastAngle = angle;
-    _moved += delta.abs();
     _rot = (_rot + delta) % 360;
     final now = DateTime.now().millisecondsSinceEpoch;
     _samples
       ..add((delta, now))
       ..removeWhere((s) => now - s.$2 > 100);
-    _c.scrubTo(_c.shownSecs + delta / normalSpeed * 1.5);
+    // 판이 실제로 돈 만큼만 곡이 움직입니다. 그래야 비비는 손과 소리가 맞습니다.
+    final micros = _handWatch.elapsedMicroseconds;
+    final dt = max(micros - _lastMicros, 4000) / 1e6;
+    _lastMicros = micros;
+    final secs = delta / normalSpeed;
+    _c.turn(secs, secs / dt);
     _scrubTick(_c.shownSecs);
     widget.onHint(
       delta < 0 ? S.of(context).rewinding : S.of(context).forwarding,
@@ -451,9 +477,11 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
     _speed = (span * 10).clamp(-900.0, 1400.0);
     _lastAngle = null;
     _tickCell = null;
-    final target = _c.scrubbing;
-    _c.scrubTo(null);
-    if (target != null && _moved >= 3) _c.seekSecs(target);
+    if (_reduce) {
+      unawaited(_c.letGo());
+    } else {
+      _coasting = true;
+    }
     _wake();
     widget.onHint(
       _speed > 400
@@ -463,7 +491,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
   }
 
   double _armAngleAt(Offset local) {
-    final p = local + const Offset(250, 0) - _pivot;
+    final p = local + const Offset(_armLeft, 0) - _pivot;
     return (atan2(-p.dx, p.dy) * 180 / pi).clamp(0.0, armMax);
   }
 
@@ -498,6 +526,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
 
   void _armUpdate(Offset local, {bool start = false}) {
     if (!_armDragging) setState(() => _armDragging = true);
+    _c.openFine();
     final raw = _armFollow(local, start: start);
     final at = armDropFraction(raw);
     final snapped = at == 0;
@@ -536,6 +565,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
       // 재생이 붙기 전에 바늘이 받침으로 끌려가지 않도록 잠시 놓은 자리를 지킵니다.
       _holdArm = _arm;
       _holdUntil = _clock + 1.5;
+      _c.needleDown();
       _c.seekSecs(target).then((_) => _c.play());
       widget.onHint(S.of(context).playing);
     } else {
@@ -576,14 +606,14 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
       child: Stack(
         children: [
           // 오른쪽 아래의 전원 불빛과 회전수 표시입니다. 돌 때 불빛이 켜집니다.
-          Positioned(right: 40, bottom: 18, child: _PowerLamp(on: _c.playing)),
+          Positioned(right: 38, bottom: 12, child: _PowerLamp(on: _c.playing)),
           // 판 밑의 유리 플래터입니다. 판보다 조금 커서 판 둘레로 유리 테가 비치고,
           // 판을 치우면 가운데 축까지 드러납니다.
           const Positioned(
-            left: _discLeft - 10,
-            top: _discTop - 10,
-            width: _disc + 20,
-            height: _disc + 20,
+            left: _discLeft - 8,
+            top: _discTop - 8,
+            width: _disc + 16,
+            height: _disc + 16,
             child: IgnorePointer(child: CustomPaint(painter: _GlassPlatter())),
           ),
           Positioned(
@@ -662,10 +692,10 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
             child: const _Pivot(),
           ),
           Positioned(
-            left: 250,
+            left: _armLeft,
             top: 0,
-            width: 100,
-            height: 330,
+            width: 82,
+            height: 256,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onPanStart: (d) => _armUpdate(d.localPosition, start: true),
@@ -735,7 +765,7 @@ class _Disc extends StatelessWidget {
     final t = track;
     final label = RepaintBoundary(
       child: SizedBox.square(
-        dimension: 92,
+        dimension: 100,
         child: ClipOval(
           child: t == null
               ? const ColoredBox(color: Palette.butter)
@@ -825,7 +855,7 @@ class _Letter extends StatelessWidget {
 class _Grooves extends CustomPainter {
   const _Grooves();
 
-  static const _labelEdge = 50.0;
+  static const _labelEdge = 54.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1171,9 +1201,10 @@ class _DropGuide extends CustomPainter {
     _pill(
       canvas,
       startLabel,
-      start + const Offset(14, 10),
+      start + const Offset(24, 12),
       Palette.butter,
       Palette.ink,
+      alignRight: true,
       bold: snapped,
     );
     _pill(
@@ -1423,7 +1454,7 @@ class _PitchSlider extends StatelessWidget {
   final String label;
   final ValueChanged<double> onChanged;
 
-  static const _w = 20.0, _h = 80.0, _knob = 12.0;
+  static const _w = 20.0, _h = 72.0, _knob = 12.0;
   static const _range = PlayerController.pitchRange;
 
   double _y(double p) => (_h - _knob) / 2 * (1 - (p - 1) / _range);

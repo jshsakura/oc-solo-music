@@ -10,14 +10,14 @@ const normalSpeed = 200.0;
 const spinUpSecs = 0.8, spinDownSecs = 1.0;
 
 /// 바늘 각도(도)입니다. 받침에 쉬는 자리, 판 바깥 홈, 곡 끝까지 들어가는 폭, 손으로 끌 수 있는 끝입니다.
-const armRest = 0.0, armStart = 20.0, armSpan = 18.0, armMax = 40.0;
+const armRest = 0.0, armStart = 7.5, armSpan = 23.0, armMax = 32.0;
 
 /// 바늘 끝(헤드의 노란 점)이 받침 축에서 떨어진 거리입니다.
 const armTipReach = 207.0;
 
 /// 바깥 홈 앞 이만큼(도)과 바깥 홈 안쪽 이만큼에 놓으면 곡 처음(0:00)에 붙습니다.
 /// 손끝으로 바깥 홈을 맞추기 어려워서, 받침에서 조금만 끌어 대충 판 쪽에 놓아도 처음부터 돕니다.
-const startSnapBefore = 13.0, startSnapAfter = 2.0;
+const startSnapBefore = 5.0, startSnapAfter = 1.0;
 
 /// 바늘 각도(도)일 때 바늘 끝이 놓이는 자리입니다.
 Offset armTip(Offset pivot, double angleDeg) {
@@ -28,7 +28,7 @@ Offset armTip(Offset pivot, double angleDeg) {
 /// 손으로 옮긴 바늘 각도를 곡의 자리(0~1)로 바꿉니다. 판 밖이면 null, 처음 근처면 0 에 붙습니다.
 /// 바늘을 끄는 손이 느리면 바늘도 그만큼 덜 움직입니다. 빠르게 끌면 손을 그대로 따라가고,
 /// 천천히 끌면 손 움직임의 [fineGainMin] 배까지 줄어 곡의 한 지점을 초 단위로 고를 수 있습니다.
-const fineGainMin = 0.1, fineSlowDegPerSec = 3.0, fineFastDegPerSec = 30.0;
+const fineGainMin = 0.04, fineSlowDegPerSec = 3.0, fineFastDegPerSec = 30.0;
 
 double fineGain(double degPerSec) {
   final speed = degPerSec.abs();
@@ -129,3 +129,6 @@ double breath(double t) => 0.5 - 0.5 * cos(2 * pi * t / 3.2);
 
 /// 손으로 돌리는 위치가 몇 번째 틱 칸에 있는지입니다. 칸이 바뀔 때 손끝에 틱을 줍니다.
 int scrubTick(double secs) => (secs / scrubTickSecs).floor();
+
+/// 손에서 놓인 판이 제 속도(또는 멈춤)와 이만큼(도/초) 안으로 들어오면 원래 재생에 넘깁니다.
+const coastDone = 16.0;
