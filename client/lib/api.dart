@@ -692,6 +692,12 @@ class Api {
     ApiFail.remove,
   );
 
+  /// 파일까지 지웁니다. 되돌릴 수 없습니다.
+  Future<void> erase(String id) => _json(
+    _client.delete(_at('/api/tracks/${Uri.encodeComponent(id)}/file')),
+    ApiFail.remove,
+  );
+
   Future<void> restore(String id) => _json(
     _client.post(_at('/api/archive/${Uri.encodeComponent(id)}/restore')),
     ApiFail.restore,

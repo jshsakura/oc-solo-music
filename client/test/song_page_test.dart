@@ -190,6 +190,55 @@ void main() {
     expect(uri.path, '/api/download/ace-1');
     expect(uri.queryParameters, {'ticket': 'tk'});
   });
+
+  testWidgets('deleting the file asks first, and cancel keeps the song', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SongExit? exit;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => exit = await Navigator.of(context).push(
+              MaterialPageRoute<SongExit>(
+                builder: (_) => SongPage(
+                  api: _FakeApi(() async => const TrackInfo()),
+                  track: _track,
+                  onLike: () async => true,
+                  onShareChanged: () {},
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    final erase = find.byKey(const Key('song-erase'));
+    await t.scrollUntilVisible(
+      erase,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await t.tap(erase);
+    await t.pumpAndSettle();
+    expect(exit, isNull);
+    await t.tap(find.byKey(const Key('song-erase-no')));
+    await t.pumpAndSettle();
+    expect(exit, isNull);
+
+    await t.tap(erase);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('song-erase-yes')));
+    await t.pumpAndSettle();
+    expect(exit, SongExit.erase);
+  });
 }
 
 class _TicketApi extends _FakeApi {

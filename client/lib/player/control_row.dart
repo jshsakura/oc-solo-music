@@ -1,18 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api.dart';
 import '../player_controller.dart';
 import '../theme.dart';
 import '../l10n.dart';
 import '../widgets/download.dart';
 import '../widgets/motion.dart';
 
-/// 재생 화면 아래의 알약 막대입니다. 섞기, 반복, 좋아요, 파일 받기, 잠들기 타이머가 들어 있습니다.
+/// 재생 화면 아래의 알약 막대입니다. 섞기, 반복, 좋아요, 파일 받기, 공유, 잠들기 타이머가 들어 있습니다.
 class ControlRow extends StatefulWidget {
-  const ControlRow({super.key, required this.ctl, required this.onHint});
+  const ControlRow({
+    super.key,
+    required this.ctl,
+    required this.onHint,
+    this.onShare,
+  });
 
   final PlayerController ctl;
   final ValueChanged<String> onHint;
+
+  /// 지금 곡의 공유 자리를 엽니다. 누르기만 해서는 공개되지 않습니다.
+  final ValueChanged<Track>? onShare;
 
   @override
   State<ControlRow> createState() => _ControlRowState();
@@ -97,6 +106,14 @@ class _ControlRowState extends State<ControlRow> {
             color: saved ? Palette.good : null,
             onTap: _download,
           ),
+          if (track != null && widget.onShare != null)
+            _Slot(
+              key: const Key('player-share'),
+              label: s.menuShare,
+              active: track.shared,
+              icon: Icons.ios_share_rounded,
+              onTap: () => widget.onShare!(track),
+            ),
           _Slot(
             label: s.sleepTimer,
             active: _c.sleepMinutes > 0,
@@ -118,6 +135,7 @@ class _ControlRowState extends State<ControlRow> {
 
 class _Slot extends StatelessWidget {
   const _Slot({
+    super.key,
     required this.label,
     required this.active,
     required this.icon,

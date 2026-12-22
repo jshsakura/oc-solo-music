@@ -8,12 +8,13 @@ import '../widgets/download.dart';
 import '../widgets/motion.dart';
 import '../widgets/night_page.dart';
 import '../widgets/sleeve.dart';
+import 'erase_row.dart';
 import 'info_panel.dart';
 import 'remake_panel.dart';
 import 'share_panel.dart';
 
 /// 곡 화면을 닫으며 부른 쪽에 맡기는 일입니다.
-enum SongExit { play, remade, remove }
+enum SongExit { play, remade, remove, erase }
 
 /// 곡 화면에서 펼쳐 보는 자리입니다.
 enum SongPanel { share, extend, remix }
@@ -197,17 +198,9 @@ class _SongPageState extends State<SongPage> {
         const SizedBox(height: 20),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const Key('song-remove'),
-              style: TextButton.styleFrom(
-                foregroundColor: Palette.bad,
-                minimumSize: const Size(0, 48),
-              ),
-              onPressed: () => _exit(SongExit.remove),
-              child: Text(s.menuRemove),
-            ),
+          child: EraseRow(
+            onRemove: () => _exit(SongExit.remove),
+            onErase: () => _exit(SongExit.erase),
           ),
         ),
       ],

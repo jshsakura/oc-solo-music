@@ -1,7 +1,7 @@
 """곡 정보의 정본은 오디오 파일 안의 태그입니다(app/tags.py). solo.db 는 그 태그를 빠르게 읽으려고 둔 캐시라서
 지워도 파일만 있으면 목록, 가사, 좋아요가 그대로 돌아옵니다. 곡을 바꾸는 쓰기는 늘 파일에 먼저 합니다.
 
-앱에서 곡을 빼도 파일은 지우지 않습니다. archive/ 폴더로 옮겨 호스트에 남기고 언제든 되살립니다."""
+앱에서 곡을 빼면 파일은 archive/ 폴더로 옮겨 호스트에 남기고 언제든 되살립니다. 파일까지 지우는 것은 erase 뿐입니다."""
 
 from __future__ import annotations
 
@@ -134,6 +134,15 @@ def archive(lib: Path, track_id: str) -> None:
 
 def restore(lib: Path, track_id: str) -> None:
     _move(lib / ARCHIVE, lib, track_id)
+    sync(lib)
+
+
+def erase(lib: Path, track_id: str) -> None:
+    """곡 파일과 표지를 보관함과 archive/ 양쪽에서 지웁니다. 되돌릴 수 없습니다."""
+    with T.lock:  # 태그를 쓰는 중에 지우면 쓰기가 파일을 되살립니다
+        for folder in (lib, lib / ARCHIVE):
+            for suffix in SUFFIXES:
+                (folder / f"{track_id}{suffix}").unlink(missing_ok=True)
     sync(lib)
 
 

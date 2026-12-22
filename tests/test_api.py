@@ -66,6 +66,33 @@ def test_archived_song_can_be_restored_with_its_likes(lib, client):
     assert client.get("/api/archive").json() == []
 
 
+def test_erasing_a_song_deletes_its_files_and_only_its_files(lib, client):
+    for name in ("a", "ab"):
+        add_song(lib, name)
+        (lib / f"{name}.jpg").write_bytes(b"jpg")
+
+    assert client.delete("/api/tracks/a/file").status_code == 200
+
+    assert [t["id"] for t in client.get("/api/tracks").json()] == ["ab"]
+    assert client.get("/api/archive").json() == []
+    assert not list(lib.rglob("a.*"))
+    assert (lib / "ab.mp3").exists() and (lib / "ab.jpg").exists()
+
+
+def test_a_song_already_taken_off_the_list_can_be_erased(lib, client):
+    add_song(lib, "a")
+    client.delete("/api/tracks/a")
+    assert client.delete("/api/tracks/a/file").status_code == 200
+    assert not list(lib.rglob("a.*"))
+
+
+def test_erase_rejects_unknown_or_escaping_ids(lib, client):
+    (lib.parent / "x.mp3").write_bytes(b"keep")
+    assert client.delete("/api/tracks/nope/file").status_code == 404
+    assert client.delete("/api/tracks/..%2Fx/file").status_code in (404, 405)
+    assert (lib.parent / "x.mp3").exists()
+
+
 def test_restore_rejects_unknown_or_escaping_ids(client):
     assert client.post("/api/archive/nope/restore").status_code == 404
     assert client.post("/api/archive/..%2Fx/restore").status_code in (404, 405)
