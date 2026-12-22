@@ -291,7 +291,7 @@ class _SleeveBody extends StatelessWidget {
             ),
           ),
         ),
-        Sleeve(track: track, api: api, size: _size, radius: 16),
+        Sleeve(track: track, api: api, size: _size, radius: 16, shadow: false),
         if (onCover)
           Positioned.fill(
             child: DecoratedBox(

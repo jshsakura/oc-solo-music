@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solo/api.dart';
+import 'package:solo/player/player_screen.dart';
 import 'package:solo/player/turntable.dart';
 import 'package:solo/player_controller.dart';
 
@@ -152,5 +153,40 @@ void main() {
     await swapping;
 
     expect(ctl.current!.id, 'a');
+  });
+
+  testWidgets('a hidden player rests while the song moves on and catches up '
+      'when it is shown again', (t) async {
+    final ctl = _FakeCtl();
+    final shown = ValueNotifier(true);
+    await t.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, on, child) => TickerMode(enabled: on, child: child!),
+          child: PlayerScreen(ctl: ctl),
+        ),
+      ),
+    );
+    void moveTo(int secs) {
+      ctl.position = Duration(seconds: secs);
+      ctl.notifyListeners();
+    }
+
+    moveTo(65);
+    await t.pump();
+    expect(find.text('1:05'), findsOneWidget);
+
+    shown.value = false;
+    await t.pump();
+    moveTo(71);
+    await t.pump();
+    expect(find.text('1:11'), findsNothing);
+
+    shown.value = true;
+    await t.pump();
+    expect(find.text('1:11'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
   });
 }

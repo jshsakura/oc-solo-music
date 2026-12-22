@@ -659,7 +659,14 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
                   return Transform.rotate(
                     angle: (_arm + wobble) * pi / 180,
                     alignment: Alignment.topCenter,
-                    child: CustomPaint(painter: _ArmPainter(_lift)),
+                    // 바늘이 내려앉아 있는 동안은 구워 둔 톤암을 씁니다.
+                    child: _lift.abs() < .01
+                        ? const Baked(
+                            painter: _ArmPainter(0),
+                            size: Size(60, 220),
+                            pad: 12,
+                          )
+                        : CustomPaint(painter: _ArmPainter(_lift)),
                   );
                 },
               ),
@@ -810,12 +817,12 @@ class _Disc extends StatelessWidget {
             pad: 48,
           ),
           Transform.rotate(angle: turn, child: grooves),
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _Sheen(
-                strength: 0.55 + 0.45 * spin,
-                drift: m._reduce ? 0 : 0.18 * sin(m._clock * 0.7),
-              ),
+          Transform.rotate(
+            angle: m._reduce ? 0 : 0.18 * sin(m._clock * 0.7),
+            child: Baked(
+              painter: const _Sheen(),
+              size: const Size.square(TurntableState._disc),
+              opacity: 0.55 + 0.45 * spin,
             ),
           ),
           Transform.rotate(angle: turn, child: label),
@@ -939,16 +946,13 @@ class _Grooves extends CustomPainter {
 
 /// 판 위의 빛입니다. 조명은 제자리라 돌지 않고, 판이 돌면 조금 밝아지며 천천히 일렁입니다.
 class _Sheen extends CustomPainter {
-  const _Sheen({required this.strength, required this.drift});
-
-  final double strength;
-  final double drift;
+  const _Sheen();
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final outer = size.width / 2 - 4;
-    final light = Color.fromRGBO(255, 255, 255, 0.10 * strength);
+    const light = Color(0x1AFFFFFF);
     const clear = Color(0x00FFFFFF);
     final ring = Path()
       ..fillType = PathFillType.evenOdd
@@ -956,7 +960,7 @@ class _Sheen extends CustomPainter {
       ..addOval(Rect.fromCircle(center: center, radius: 50));
     final paint = Paint()
       ..shader = SweepGradient(
-        transform: GradientRotation(-pi * 0.75 + drift),
+        transform: const GradientRotation(-pi * 0.75),
         colors: [clear, light, clear, clear, light, clear, clear],
         stops: const [0.0, 0.07, 0.16, 0.5, 0.57, 0.66, 1.0],
       ).createShader(Rect.fromCircle(center: center, radius: outer));
@@ -964,8 +968,7 @@ class _Sheen extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Sheen old) =>
-      old.strength != strength || old.drift != drift;
+  bool shouldRepaint(_Sheen old) => false;
 }
 
 /// 톤암입니다. 은색 봉이 중간에서 한 번 꺾여 흰 헤드로 이어집니다.

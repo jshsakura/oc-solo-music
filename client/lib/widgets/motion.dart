@@ -9,6 +9,9 @@ import 'motion_math.dart';
 
 /// 화면 곳곳에서 같이 쓰는 움직임 부품입니다. 기기에서 움직임 줄이기를 켜면 전부 끝 상태로 바로 갑니다.
 
+/// 아무것도 알리지 않습니다. 가려진 화면이 재생 위치를 따라 다시 그려지지 않게 대신 물려 둡니다.
+final asleep = Listenable.merge(const []);
+
 bool reducedMotion(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
