@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solo/api.dart';
-import 'package:solo/widgets/share_sheet.dart'; // privacy-ok: 패키지 경로
+import 'package:solo/song/song_page.dart'; // privacy-ok: 패키지 경로
 
 class _ShareApi extends Api {
   _ShareApi() : super(Uri.parse('http://192.0.2.1:38550'));
 
   final calls = <String>[];
+
+  @override
+  Future<TrackInfo> info(String id) async => const TrackInfo();
 
   @override
   Future<String> share(String id) async {
@@ -33,15 +36,15 @@ void main() {
     );
     await t.pumpWidget(
       MaterialApp(
-        home: Builder(
-          builder: (c) => TextButton(
-            onPressed: () => showShareSheet(c, track: track, api: api),
-            child: const Text('open'),
-          ),
+        home: SongPage(
+          api: api,
+          track: track,
+          onLike: () async => true,
+          onShareChanged: () => api.calls.add('changed'),
         ),
       ),
     );
-    await t.tap(find.text('open'));
+    await t.tap(find.byKey(const Key('song-share')));
     await t.pumpAndSettle();
     return api;
   }
@@ -58,7 +61,7 @@ void main() {
 
       await t.tap(find.byKey(const Key('share-off')));
       await t.pumpAndSettle();
-      expect(api.calls, ['share a', 'unshare a']);
+      expect(api.calls, ['share a', 'changed', 'unshare a', 'changed']);
       expect(find.byKey(const Key('share-on')), findsOneWidget);
     },
   );

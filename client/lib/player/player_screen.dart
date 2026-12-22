@@ -11,15 +11,23 @@ import 'crate_row.dart';
 import 'lyrics_panel.dart';
 import '../widgets/marquee.dart';
 import 'turntable.dart';
+import '../api.dart';
 import '../l10n.dart';
 import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
-import '../widgets/track_info_sheet.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.ctl, this.loading = false});
+  const PlayerScreen({
+    super.key,
+    required this.ctl,
+    this.loading = false,
+    this.onInfo,
+  });
 
   final PlayerController ctl;
+
+  /// 지금 곡의 화면을 엽니다.
+  final ValueChanged<Track>? onInfo;
 
   /// 보관함 목록을 받는 중입니다. 아직 올릴 곡이 없으면 제목 자리에 막대를 둡니다.
   final bool loading;
@@ -208,6 +216,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                     ),
                                     child: _WithInfo(
                                       ctl: c,
+                                      onInfo: widget.onInfo,
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
@@ -557,9 +566,14 @@ class _HintChip extends StatelessWidget {
 
 /// 제목 오른쪽에 곡 정보 단추를 둡니다. 올린 곡이 없으면 제목만 보입니다.
 class _WithInfo extends StatelessWidget {
-  const _WithInfo({required this.ctl, required this.child});
+  const _WithInfo({
+    required this.ctl,
+    required this.onInfo,
+    required this.child,
+  });
 
   final PlayerController ctl;
+  final ValueChanged<Track>? onInfo;
   final Widget child;
 
   @override
@@ -568,11 +582,11 @@ class _WithInfo extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: child),
-        if (track != null)
+        if (track != null && onInfo != null)
           IconButton(
             key: const Key('player-info'),
             tooltip: S.of(context).menuInfo,
-            onPressed: () => showTrackInfo(context, track: track, api: ctl.api),
+            onPressed: () => onInfo!(track),
             icon: const Icon(
               Icons.info_outline_rounded,
               color: Palette.secondary,

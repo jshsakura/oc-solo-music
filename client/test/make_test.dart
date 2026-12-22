@@ -8,8 +8,8 @@ import 'package:solo/add/jobs_watch.dart';
 import 'package:solo/add/deck.dart';
 import 'package:solo/api.dart';
 import 'package:solo/make/make_draft.dart';
-import 'package:solo/make/make_sheet.dart';
-import 'package:solo/make/remake_sheet.dart';
+import 'package:solo/make/make_page.dart';
+import 'package:solo/song/remake_panel.dart';
 import 'package:solo/library_screen.dart'; // privacy-ok: 패키지 경로
 
 /// 만들기 요청을 서버로 보내지 않고 받아 둡니다.
@@ -108,9 +108,7 @@ Future<void> openSheet(
     MaterialApp(
       home: MediaQuery(
         data: MediaQueryData(size: size, disableAnimations: true),
-        child: Scaffold(
-          body: MakeSheet(api: api, draft: draft),
-        ),
+        child: MakePage(api: api, draft: draft),
       ),
     ),
   );
@@ -234,7 +232,12 @@ void main() {
               disableAnimations: true,
             ),
             child: Scaffold(
-              body: RemakeSheet(api: api, track: track, kind: kind),
+              body: RemakePanel(
+                api: api,
+                track: track,
+                kind: kind,
+                onQueued: () {},
+              ),
             ),
           ),
         ),

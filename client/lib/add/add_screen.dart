@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../make/make_draft.dart';
-import '../make/make_sheet.dart';
+import '../make/make_page.dart';
 import '../make/theme_art.dart';
 import '../l10n.dart';
 import '../theme.dart';
@@ -192,7 +192,7 @@ class _AddScreenState extends State<AddScreen> {
     final s = S.of(context);
     final draft = from == null ? await MakeDraft.load() : MakeDraft(from);
     if (!mounted) return;
-    final queued = await showMakeSheet(context, api: widget.api, draft: draft);
+    final queued = await showMakePage(context, api: widget.api, draft: draft);
     if (queued != true || !mounted) return;
     _say(s.makeQueued);
     await widget.watch.refresh();

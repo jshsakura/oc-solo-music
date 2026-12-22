@@ -8,16 +8,15 @@ import 'connect/connect_screen.dart';
 import 'home/home_screen.dart';
 import 'l10n.dart';
 import 'library_screen.dart';
-import 'make/remake_sheet.dart';
 import 'player/player_screen.dart';
 import 'player_controller.dart';
+import 'song/song_page.dart';
 import 'theme.dart';
 import 'widgets/download.dart';
-import 'widgets/share_sheet.dart';
 import 'widgets/tab_swap.dart';
 import 'widgets/motion.dart';
 import 'widgets/motion_math.dart';
-import 'widgets/track_info_sheet.dart';
+import 'widgets/night_page.dart';
 import 'widgets/track_menu.dart';
 
 enum AppTab { home, library, player, add, connect }
@@ -121,17 +120,73 @@ class _ShellState extends State<Shell> {
       ..showSnackBar(SnackBar(content: Text(S.of(context).describe(e))));
   }
 
-  /// 대기열에 넣었으면 진행을 볼 수 있게 추가 탭으로 옮깁니다.
-  Future<void> _remake(Track t, Remake kind) async {
-    final queued = await showRemakeSheet(
+  /// 곡 화면을 엽니다. 닫힐 때 받은 일은 여기서 이어서 합니다.
+  Future<void> _song(Track t, {SongPanel? open}) async {
+    final exit = await openPage<SongExit>(
       context,
-      api: widget.api,
-      track: t,
-      kind: kind,
+      SongPage(
+        api: widget.api,
+        track: t,
+        open: open,
+        onLike: () => _like(t),
+        onShareChanged: _load,
+      ),
     );
-    if (queued != true || !mounted) return;
-    setState(() => _tab = AppTab.add);
-    await _jobs.refresh();
+    if (exit == null || !mounted) return;
+    try {
+      switch (exit) {
+        case SongExit.play:
+          await _playTrack(t);
+        case SongExit.remade:
+          setState(() => _tab = AppTab.add);
+          await _jobs.refresh();
+        case SongExit.remove:
+          await _remove(t);
+      }
+    } on Exception catch (e) {
+      _fail(e);
+    }
+  }
+
+  Future<bool> _like(Track t) async {
+    if (_ctl.current?.id == t.id) {
+      // 재생 중인 곡은 컨트롤러가 대기열을 고치고 _syncLikes 가 목록에 반영합니다.
+      await _ctl.toggleLike();
+      return _ctl.current?.liked ?? false;
+    }
+    final liked = await widget.api.toggleLike(t.id);
+    if (mounted) {
+      setState(
+        () => _tracks = [
+          for (final x in _tracks) x.id == t.id ? x.withLiked(liked) : x,
+        ],
+      );
+    }
+    return liked;
+  }
+
+  /// 빼도 파일은 archive 에 남으므로 묻지 않고 되돌리기를 줍니다.
+  Future<void> _remove(Track t) async {
+    await widget.api.remove(t.id);
+    if (!mounted) return;
+    setState(
+      () => _tracks = [
+        for (final x in _tracks)
+          if (x.id != t.id) x,
+      ],
+    );
+    final s = S.of(context);
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(s.removedFromList),
+          action: SnackBarAction(
+            label: s.undo,
+            onPressed: () => _undoRemove(t),
+          ),
+        ),
+      );
   }
 
   /// 만드는 중인 곡을 앞부분부터 듣습니다. 끝나면 보관함의 곡으로 이어집니다.
@@ -147,65 +202,29 @@ class _ShellState extends State<Shell> {
     await _ctl.load(_tracks, start: i, play: true);
   }
 
-  /// 곡 메뉴를 열고 고른 동작을 실행합니다. 빼기는 파일이 archive 에 남으므로 묻지 않고 되돌리기를 줍니다.
+  /// 손가락으로는 곡 화면을 바로 열고, 마우스 오른쪽 클릭에는 그 자리에 메뉴를 냅니다.
   Future<void> _menu(Track t, Offset? at) async {
-    if (at == null) HapticFeedback.mediumImpact();
-    final action = await showTrackMenu(
-      context,
-      track: t,
-      api: widget.api,
-      at: at,
-    );
+    if (at == null) return _song(t);
+    final action = await showTrackMenu(context, track: t, at: at);
     if (action == null || !mounted) return;
     try {
       switch (action) {
         case TrackAction.play:
           await _playTrack(t);
         case TrackAction.info:
-          await showTrackInfo(context, track: t, api: widget.api);
+          await _song(t);
         case TrackAction.like:
-          if (_ctl.current?.id == t.id) {
-            // 재생 중인 곡은 컨트롤러가 대기열을 고치고 _syncLikes 가 목록에 반영합니다.
-            await _ctl.toggleLike();
-          } else {
-            final liked = await widget.api.toggleLike(t.id);
-            if (!mounted) return;
-            setState(
-              () => _tracks = [
-                for (final x in _tracks) x.id == t.id ? x.withLiked(liked) : x,
-              ],
-            );
-          }
+          await _like(t);
         case TrackAction.extend:
-          await _remake(t, Remake.extend);
+          await _song(t, open: SongPanel.extend);
         case TrackAction.remix:
-          await _remake(t, Remake.remix);
+          await _song(t, open: SongPanel.remix);
         case TrackAction.share:
-          await showShareSheet(context, track: t, api: widget.api);
-          await _load();
+          await _song(t, open: SongPanel.share);
         case TrackAction.download:
           await downloadTrack(widget.api, t.id);
         case TrackAction.remove:
-          await widget.api.remove(t.id);
-          if (!mounted) return;
-          setState(
-            () => _tracks = [
-              for (final x in _tracks)
-                if (x.id != t.id) x,
-            ],
-          );
-          final s = S.of(context);
-          ScaffoldMessenger.of(context)
-            ..clearSnackBars()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(s.removedFromList),
-                action: SnackBarAction(
-                  label: s.undo,
-                  onPressed: () => _undoRemove(t),
-                ),
-              ),
-            );
+          await _remove(t);
       }
     } on Exception catch (e) {
       _fail(e);
@@ -222,7 +241,7 @@ class _ShellState extends State<Shell> {
   }
 
   Widget _screen(AppTab tab) => switch (tab) {
-    AppTab.player => PlayerScreen(ctl: _ctl, loading: _loading),
+    AppTab.player => PlayerScreen(ctl: _ctl, loading: _loading, onInfo: _song),
     AppTab.library => ListenableBuilder(
       listenable: _ctl,
       builder: (_, _) => LibraryScreen(
@@ -346,7 +365,7 @@ class _ShellState extends State<Shell> {
               decoration: const BoxDecoration(
                 border: Border(left: BorderSide(color: Palette.line)),
               ),
-              child: PlayerScreen(ctl: _ctl, loading: _loading),
+              child: PlayerScreen(ctl: _ctl, loading: _loading, onInfo: _song),
             ),
         ],
       ),

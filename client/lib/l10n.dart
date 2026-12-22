@@ -367,7 +367,7 @@ class _Ko extends S {
   @override
   String get menuMore => '더 보기';
   @override
-  String get menuExtend => '더 길게 만들기';
+  String get menuExtend => '더 길게';
   @override
   String get menuRemix => '리믹스';
   @override
@@ -836,7 +836,7 @@ class _En extends S {
   @override
   String get menuMore => 'More';
   @override
-  String get menuExtend => 'Make it longer';
+  String get menuExtend => 'Longer';
   @override
   String get menuRemix => 'Remix';
   @override
@@ -1318,7 +1318,7 @@ class _Ja extends S {
   @override
   String get menuMore => 'その他';
   @override
-  String get menuExtend => 'もっと長くする';
+  String get menuExtend => 'もっと長く';
   @override
   String get menuRemix => 'リミックス';
   @override
