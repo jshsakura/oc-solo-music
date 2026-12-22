@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:solo/add/add_screen.dart';
+import 'package:solo/add/jobs_watch.dart';
 import 'package:solo/add/deck.dart';
 import 'package:solo/api.dart';
+import 'package:solo/make/make_draft.dart';
+import 'package:solo/make/make_sheet.dart';
 import 'package:solo/library_screen.dart'; // privacy-ok: 패키지 경로
 
 /// 만들기 요청을 서버로 보내지 않고 받아 둡니다.
@@ -12,6 +16,27 @@ class _MakeApi extends Api {
   _MakeApi() : super(Uri.parse('http://192.0.2.1:38550'));
 
   final sent = <Map<String, Object>>[];
+  var shelf = const PromptShelf();
+  final removed = <String>[];
+
+  @override
+  Future<PromptShelf> prompts() async => shelf;
+
+  @override
+  Future<Snippet> addSnippet(String text) async =>
+      Snippet(id: 'new', text: text);
+
+  @override
+  Future<void> removeSnippet(String id) async => removed.add(id);
+
+  @override
+  Future<void> forgetPrompt(String id) async => removed.add(id);
+
+  @override
+  Future<bool> canMake({
+    int tries = 3,
+    Duration wait = const Duration(milliseconds: 1500),
+  }) async => true;
 
   @override
   Future<void> make({
@@ -46,7 +71,50 @@ Job making({String detail = 'Making the song'}) => Job.fromJson({
   'progress': 0.4,
 });
 
+/// 만들기 창은 재킷의 판이 계속 돌아 pumpAndSettle 이 끝나지 않으므로 움직임을 끄고 봅니다.
+Future<void> openSheet(
+  WidgetTester tester,
+  Api api, {
+  MakeDraft draft = MakeDraft.empty,
+  Size size = const Size(390, 844),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(
+    MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(size: size, disableAnimations: true),
+        child: Scaffold(
+          body: MakeSheet(api: api, draft: draft),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> press(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
+}
+
+String ideaOf(WidgetTester tester) => tester
+    .widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('make-idea')),
+        matching: find.byType(TextField),
+      ),
+    )
+    .controller!
+    .text;
+
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   test('a song being made counts as running and active', () {
     final job = making();
 
@@ -80,19 +148,14 @@ void main() {
     tester,
   ) async {
     final api = _MakeApi();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: MakeSheet(api: api)),
-      ),
-    );
-
+    await openSheet(tester, api);
     final send = find.byKey(const Key('make-send'));
     expect(tester.widget<FilledButton>(send).onPressed, isNull);
 
     await tester.enterText(find.byKey(const Key('make-idea')), ' lo-fi rain ');
+    await press(tester, 'make-vocals-own');
     await tester.enterText(find.byKey(const Key('make-lyrics')), 'la la');
-    await tester.tap(find.byKey(const Key('make-instrumental')));
-    await tester.pump();
+    await press(tester, 'make-vocals-none');
     await tester.tap(send);
     await tester.pump();
 
@@ -111,22 +174,11 @@ void main() {
     tester,
   ) async {
     final api = _MakeApi();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: MakeSheet(api: api)),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const Key('make-theme-game-battle')));
-    await tester.pump();
-    await tester.ensureVisible(find.byKey(const Key('make-count-3')));
-    await tester.tap(find.byKey(const Key('make-count-3')));
-    await tester.pump();
+    await openSheet(tester, api);
+    await press(tester, 'make-theme-game-battle');
+    await press(tester, 'make-count-3');
 
     expect(find.text('Make 3 songs'), findsOneWidget);
-    expect(find.byKey(const Key('make-lyrics')), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('make-send')));
     await tester.tap(find.byKey(const Key('make-send')));
     await tester.pump();
 
@@ -139,6 +191,136 @@ void main() {
         'instrumental': true,
       },
     ]);
+  });
+
+  testWidgets('own lyrics are sent for one song and survive a theme change', (
+    tester,
+  ) async {
+    final api = _MakeApi();
+    await openSheet(tester, api);
+    await press(tester, 'make-count-3');
+    await press(tester, 'make-vocals-own');
+    await tester.enterText(find.byKey(const Key('make-lyrics')), 'my words');
+    await press(tester, 'make-theme-game-battle');
+    await tester.tap(find.byKey(const Key('make-send')));
+    await tester.pump();
+
+    expect(api.sent.single['lyrics'], 'my words');
+    expect(api.sent.single['count'], 1);
+    expect(api.sent.single['instrumental'], false);
+  });
+
+  testWidgets('a recent prompt fills the whole sheet and can be forgotten', (
+    tester,
+  ) async {
+    final api = _MakeApi()
+      ..shelf = const PromptShelf(
+        recent: [
+          MakePrompt(id: 'p1', idea: 'rain', lyrics: 'drip', theme: 'cafe'),
+        ],
+      );
+    await openSheet(tester, api);
+    await press(tester, 'recent-p1');
+    await tester.tap(find.byKey(const Key('make-send')));
+    await tester.pump();
+    expect(api.sent.single, {
+      'idea': 'rain',
+      'theme': 'cafe',
+      'count': 1,
+      'lyrics': 'drip',
+      'instrumental': false,
+    });
+
+    await openSheet(tester, api);
+    await press(tester, 'recent-forget-p1');
+    expect(api.removed, ['p1']);
+    expect(find.byKey(const Key('recent-p1')), findsNothing);
+  });
+
+  testWidgets('snippets go in and out of the idea, and can be saved', (
+    tester,
+  ) async {
+    final api = _MakeApi()
+      ..shelf = const PromptShelf(
+        snippets: [Snippet(id: 's1', text: 'soft piano')],
+      );
+    await openSheet(tester, api);
+    await tester.enterText(find.byKey(const Key('make-idea')), 'rain');
+    await press(tester, 'snippet-soft piano');
+    expect(ideaOf(tester), 'rain, soft piano');
+    await press(tester, 'snippet-soft piano');
+    expect(ideaOf(tester), 'rain');
+
+    await press(tester, 'snippet-add');
+    await tester.enterText(find.byKey(const Key('snippet-text')), '80s synths');
+    await press(tester, 'snippet-save');
+    expect(find.byKey(const Key('snippet-80s synths')), findsOneWidget);
+
+    await press(tester, 'snippet-edit');
+    await press(tester, 'snippet-remove-s1');
+    expect(api.removed, ['s1']);
+  });
+
+  testWidgets('what was typed is kept until the song is queued', (
+    tester,
+  ) async {
+    final api = _MakeApi();
+    await openSheet(tester, api);
+    await tester.enterText(find.byKey(const Key('make-idea')), 'half typed');
+    await press(tester, 'make-count-2');
+    final kept = await MakeDraft.load();
+    expect((kept.prompt.idea, kept.count), ('half typed', 2));
+
+    await tester.tap(find.byKey(const Key('make-send')));
+    await tester.pumpAndSettle();
+    expect((await MakeDraft.load()).prompt.idea, '');
+  });
+
+  testWidgets('the sheet fits a 320 wide phone', (tester) async {
+    await openSheet(tester, _MakeApi(), size: const Size(320, 560));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a finished song opens the sheet with what was asked', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MakeApi();
+    final watch = JobsWatch(api, onFinished: () {})
+      ..loaded = true
+      ..jobs = [
+        Job.fromJson({
+          'id': 'j1',
+          'kind': 'make',
+          'status': 'done',
+          'title': 'Song',
+          'request': {'idea': 'rain again', 'theme': 'cafe'},
+        }),
+        Job.fromJson({'id': 'j2', 'kind': 'make', 'status': 'done'}),
+      ];
+    addTearDown(watch.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 1600),
+            disableAnimations: true,
+          ),
+          child: Scaffold(
+            body: AddScreen(api: api, watch: watch),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('job-remake-j2')), findsNothing);
+    await tester.tap(find.byKey(const Key('job-remake-j1')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(ideaOf(tester), 'rain again');
+    await tester.pumpWidget(const SizedBox());
   });
 
   group('library crates', () {

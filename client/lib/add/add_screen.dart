@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../make/make_draft.dart';
+import '../make/make_sheet.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
@@ -180,18 +182,12 @@ class _AddScreenState extends State<AddScreen> {
         : _say(s.uploadDone(added, skipped), bad: failure != null);
   }
 
-  Future<void> _openMake() async {
+  /// 만들기 창을 엽니다. [from] 을 주면 그 곡을 부탁했던 내용으로 채워서 엽니다.
+  Future<void> _openMake({MakePrompt? from}) async {
     final s = S.of(context);
-    final queued = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Palette.surface,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => MakeSheet(api: widget.api),
-    );
+    final draft = from == null ? await MakeDraft.load() : MakeDraft(from);
+    if (!mounted) return;
+    final queued = await showMakeSheet(context, api: widget.api, draft: draft);
     if (queued != true || !mounted) return;
     _say(s.makeQueued);
     await widget.watch.refresh();
@@ -249,7 +245,7 @@ class _AddScreenState extends State<AddScreen> {
               _UploadCard(progress: _uploading, onTap: _upload),
               if (_canMake) ...[
                 const SizedBox(height: 10),
-                _MakeCard(onTap: _openMake),
+                _MakeCard(onTap: () => _openMake()),
               ],
               const SizedBox(height: 16),
               Deck(
@@ -272,6 +268,9 @@ class _AddScreenState extends State<AddScreen> {
                               job: j,
                               onCancel: () => w.cancel(j),
                               onRetry: () => w.retry(j),
+                              onRemake: j.prompt == null
+                                  ? null
+                                  : () => _openMake(from: j.prompt),
                             ),
                         ],
                       ),
@@ -527,11 +526,15 @@ class _JobRow extends StatelessWidget {
     required this.job,
     required this.onCancel,
     required this.onRetry,
+    this.onRemake,
   });
 
   final Job job;
   final VoidCallback onCancel;
   final VoidCallback onRetry;
+
+  /// 부탁했던 내용을 만들기 창에 다시 채웁니다. 내가 부탁한 곡에만 있습니다.
+  final VoidCallback? onRemake;
 
   @override
   Widget build(BuildContext context) {
@@ -567,7 +570,7 @@ class _JobRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  job.label,
+                  job.label.isEmpty ? s.crateMade : job.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -584,6 +587,17 @@ class _JobRow extends StatelessWidget {
               ],
             ),
           ),
+          if (onRemake != null && !job.isActive)
+            IconButton(
+              key: Key('job-remake-${job.id}'),
+              tooltip: s.makeAgain,
+              onPressed: onRemake,
+              icon: const Icon(
+                Icons.tune_rounded,
+                size: 20,
+                color: Palette.ink,
+              ),
+            ),
           // 실패했거나 멈춘 곡은 같은 주소로 다시 녹음할 수 있습니다.
           if (job.status == 'failed' || job.status == 'canceled')
             Semantics(
@@ -703,329 +717,4 @@ class _MakeCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 어떤 곡을 만들지 받는 시트입니다. 대기열에 넣으면 true 로 닫힙니다.
-class MakeSheet extends StatefulWidget {
-  const MakeSheet({super.key, required this.api});
-
-  final Api api;
-
-  @override
-  State<MakeSheet> createState() => _MakeSheetState();
-}
-
-class _MakeSheetState extends State<MakeSheet> {
-  final _idea = TextEditingController();
-  final _lyrics = TextEditingController();
-  bool _instrumental = false;
-  bool _sending = false;
-  String? _error;
-  List<MakeTheme> _themes = const [];
-  MakeTheme? _theme;
-  int _count = 1;
-
-  static const _maxCount = 4;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.api.themes().then((list) {
-      if (mounted) setState(() => _themes = list);
-    });
-  }
-
-  bool get _canSend =>
-      !_sending && (_theme != null || _idea.text.trim().isNotEmpty);
-
-  /// 같은 테마를 다시 누르면 고른 것을 풉니다. 테마를 고르면 연주곡인지는 그 테마의 기본을 따릅니다.
-  void _pickTheme(MakeTheme theme) => setState(() {
-    _theme = _theme?.id == theme.id ? null : theme;
-    _instrumental = _theme?.instrumental ?? false;
-  });
-
-  @override
-  void dispose() {
-    _idea.dispose();
-    _lyrics.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final idea = _idea.text.trim();
-    if (!_canSend) return;
-    final s = S.of(context);
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    try {
-      await widget.api.make(
-        idea: idea,
-        theme: _theme?.id ?? '',
-        count: _count,
-        lyrics: _instrumental || _count > 1 ? '' : _lyrics.text.trim(),
-        instrumental: _instrumental,
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } on Exception catch (e) {
-      if (mounted) setState(() => _error = s.describe(e));
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  InputDecoration _box(String hint) => InputDecoration(
-    hintText: hint,
-    hintStyle: const TextStyle(color: Palette.faint),
-    counterText: '',
-    filled: true,
-    fillColor: Palette.ground,
-    contentPadding: const EdgeInsets.all(14),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Palette.line),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Palette.ink),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              s.makeTitle,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              s.makeNote,
-              style: const TextStyle(fontSize: 13, color: Palette.secondary),
-            ),
-            if (_themes.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              _Label(s.makeThemes),
-              const SizedBox(height: 8),
-              // 시트의 좌우 여백을 넘어 화면 끝까지 흐르게 해서, 옆으로 더 있다는 것이 보이게 합니다.
-              LayoutBuilder(
-                builder: (context, box) => SizedBox(
-                  height: 40,
-                  child: OverflowBox(
-                    maxWidth: box.maxWidth + 40,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      physics: const ClampingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        children: [
-                          for (final t in _themes)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: _Pill(
-                                key: Key('make-theme-${t.id}'),
-                                label: t.name,
-                                on: _theme?.id == t.id,
-                                onTap: () => _pickTheme(t),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            // 폰 브라우저가 입력칸을 누를 때 확대하지 않도록 글자를 16 으로 둡니다.
-            TextField(
-              key: const Key('make-idea'),
-              controller: _idea,
-              autofocus: true,
-              minLines: 2,
-              maxLines: 4,
-              maxLength: 2000,
-              style: const TextStyle(fontSize: 16),
-              cursorColor: Palette.ink,
-              decoration: _box(
-                _theme == null ? s.makeIdeaHint : s.makeIdeaHintTheme,
-              ),
-            ),
-            if (!_instrumental && _count == 1) ...[
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('make-lyrics'),
-                controller: _lyrics,
-                minLines: 3,
-                maxLines: 8,
-                style: const TextStyle(fontSize: 16),
-                cursorColor: Palette.ink,
-                decoration: _box(s.makeLyricsHint),
-              ),
-            ],
-            SwitchListTile.adaptive(
-              key: const Key('make-instrumental'),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              title: Text(
-                s.makeInstrumental,
-                style: const TextStyle(fontSize: 14),
-              ),
-              activeTrackColor: Palette.ink,
-              activeThumbColor: Palette.butter,
-              inactiveTrackColor: Palette.sunk,
-              inactiveThumbColor: Palette.off,
-              trackOutlineColor: const WidgetStatePropertyAll(
-                Colors.transparent,
-              ),
-              value: _instrumental,
-              onChanged: (on) => setState(() => _instrumental = on),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 0, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.makeCount,
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                  ),
-                  for (var n = 1; n <= _maxCount; n++)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: _Pill(
-                        key: Key('make-count-$n'),
-                        label: '$n',
-                        on: _count == n,
-                        round: true,
-                        onTap: () => setState(() => _count = n),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  _error!,
-                  style: const TextStyle(fontSize: 12, color: Palette.bad),
-                ),
-              ),
-            ListenableBuilder(
-              listenable: _idea,
-              builder: (context, _) => FilledButton(
-                key: const Key('make-send'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Palette.butter,
-                  foregroundColor: Palette.ink,
-                  disabledBackgroundColor: Palette.sunk,
-                  disabledForegroundColor: Palette.faint,
-                  minimumSize: const Size.fromHeight(56),
-                  shape: const StadiumBorder(),
-                  textStyle: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                onPressed: _canSend ? _send : null,
-                child: _sending
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Palette.ink,
-                        ),
-                      )
-                    : Text(
-                        _count > 1 ? s.makeSubmitCount(_count) : s.makeSubmit,
-                      ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      fontSize: 13,
-      fontWeight: FontWeight.w700,
-      color: Palette.secondary,
-    ),
-  );
-}
-
-/// 고르는 알약 단추입니다. 고르면 만들기 단추와 같은 버터색이 됩니다.
-class _Pill extends StatelessWidget {
-  const _Pill({
-    super.key,
-    required this.label,
-    required this.on,
-    required this.onTap,
-    this.round = false,
-  });
-
-  final String label;
-  final bool on, round;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: on,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 40,
-          width: round ? 40 : null,
-          padding: round ? null : const EdgeInsets.symmetric(horizontal: 16),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: on ? Palette.butter : Palette.ground,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: on ? Palette.butter : Palette.line),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-              color: on ? Palette.ink : Palette.secondary,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }

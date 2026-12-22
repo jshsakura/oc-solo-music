@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, library, maker, messages, suno_record, tags, themes, upload
+from . import auth, library, maker, messages, prompts, suno_record, tags, themes, upload
 from .messages import msg
 from .serving import ranged_file
 
@@ -220,6 +220,20 @@ def enqueue(kind: str, key: str, title: str = "", **extra) -> bool:
     return True
 
 
+def job_json(job: dict, request: Request) -> dict:
+    """화면에 내려줄 작업입니다. 어떤 곡을 부탁했는지는 부탁한 사람에게만 보여 줍니다."""
+    mine = job.get("account") == request.state.who.account
+    shown = {k: v for k, v in job.items() if k != "account" and (mine or k != "request")}
+    if job["kind"] == "make" and not mine and job["title"] == prompt_title(job.get("request", {})):
+        shown["title"] = ""  # 제목이 정해지기 전에는 부탁한 글의 앞부분이 제목 자리에 있습니다
+    return {**shown, "mine": mine, "detail": messages.render(job.get("detail"), language(request))}
+
+
+def prompt_title(request: dict) -> str:
+    theme = themes.BY_ID.get(request.get("theme", ""))
+    return (request.get("idea") or (theme.name("ko") if theme else ""))[:60]
+
+
 def restore_jobs() -> None:
     """지난 기록을 불러오고, 끝내지 못한 작업은 처음부터 다시 대기열에 넣습니다. 녹음은 이어 붙일 수 없어서입니다."""
     # 예전 버전이 남긴 유튜브 받기 기록은 더 다루지 않으므로 불러오지 않습니다.
@@ -364,7 +378,7 @@ MAKE_BATCH_MAX = 8  # 한 번에 대기열에 넣는 곡 수의 상한입니다
 
 
 @app.post("/api/make")
-async def api_make(body: MakeRequest) -> dict:
+async def api_make(body: MakeRequest, http: Request) -> dict:
     """곡 설명을 받아 만들기 대기열에 넣습니다. 가사를 주면 그 가사로 부르고, 안 주면 GLM 이 씁니다."""
     if not maker.enabled():
         raise SoloError(503, "make.unavailable")
@@ -381,15 +395,53 @@ async def api_make(body: MakeRequest) -> dict:
         raise SoloError(400, "make.bad_duration")
     instrumental = body.instrumental if body.instrumental is not None else bool(theme and theme.instrumental)
     picks = themes.variations(theme, body.count) if theme else [{}] * body.count
+    account = http.state.who.account
     ids = []
     for index, variation in enumerate(picks):
         brief = themes.brief_text(theme, variation, index, body.count) if theme else ""
         request = {"idea": idea, "lyrics": body.lyrics.strip(), "instrumental": instrumental,
                    "duration": duration, "theme": body.theme, "brief": brief}
         key = "make:" + secrets.token_hex(6)
-        enqueue("make", key, (idea or theme.name("ko"))[:60], request=request)
+        enqueue("make", key, prompt_title(request), request=request, account=account)
         ids.append(next(j for j in jobs if j["key"] == key)["id"])
+    prompts.remember(LIB, account, idea=idea, lyrics=body.lyrics.strip(), theme=body.theme, instrumental=instrumental)
     return {"id": ids[0], "ids": ids}
+
+
+@app.get("/api/prompts")
+def api_prompts(request: Request) -> dict:
+    """내가 최근에 쓴 프롬프트와 저장해 둔 스니펫입니다."""
+    account = request.state.who.account
+    return {"recent": prompts.recent(LIB, account), "snippets": prompts.snippets(LIB, account)}
+
+
+@app.delete("/api/prompts/{prompt_id}")
+def api_prompt_forget(prompt_id: str, request: Request) -> dict:
+    if not prompts.forget(LIB, request.state.who.account, prompt_id):
+        raise SoloError(404, "prompt.not_found")
+    return {"removed": prompt_id}
+
+
+class SnippetRequest(BaseModel):
+    text: str
+
+
+@app.post("/api/snippets")
+def api_snippet_add(body: SnippetRequest, request: Request) -> dict:
+    text = " ".join(body.text.split())
+    if not text or len(text) > prompts.SNIPPET_MAX:
+        raise SoloError(400, "snippet.bad_text", limit=prompts.SNIPPET_MAX)
+    try:
+        return prompts.add_snippet(LIB, request.state.who.account, text)
+    except prompts.Full:
+        raise SoloError(409, "snippet.full", limit=prompts.SNIPPETS_KEPT)
+
+
+@app.delete("/api/snippets/{snippet_id}")
+def api_snippet_remove(snippet_id: str, request: Request) -> dict:
+    if not prompts.remove_snippet(LIB, request.state.who.account, snippet_id):
+        raise SoloError(404, "prompt.not_found")
+    return {"removed": snippet_id}
 
 
 @app.get("/api/themes")
@@ -489,13 +541,12 @@ def api_job(job_id: str, request: Request) -> dict:
     job = next((j for j in jobs if j["id"] == job_id), None)
     if job is None:
         raise SoloError(404, "job.not_found")
-    return {**job, "detail": messages.render(job.get("detail"), language(request))}
+    return job_json(job, request)
 
 
 @app.get("/api/jobs")
 def api_jobs(request: Request) -> list[dict]:
-    lang = language(request)
-    return [{**j, "detail": messages.render(j.get("detail"), lang)} for j in reversed(jobs)]
+    return [job_json(j, request) for j in reversed(jobs)]
 
 
 @app.post("/api/like/{track_id}")
@@ -578,8 +629,8 @@ def api_me(request: Request):
 @app.post("/api/pair")
 def api_pair(request: Request):
     """웹이 QR 로 띄울 짝짓기 주소를 만듭니다. 앱이 찍으면 /api/pair/claim 으로 기기 토큰을 받습니다."""
-    owner_only(request)
-    code, expires = auth.new_pair_code(LIB)
+    who = owner_only(request)
+    code, expires = auth.new_pair_code(LIB, account=who.account)
     server = public_origin(request)
     return {"server": server, "code": code, "expires": expires,
             "uri": "solo://pair?" + urlencode({"server": server, "code": code})}
