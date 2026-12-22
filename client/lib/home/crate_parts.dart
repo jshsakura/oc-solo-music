@@ -10,11 +10,12 @@ class RecordDisc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final groove = Border.all(color: Palette.surface.withValues(alpha: .08));
+    final groove = Border.all(color: Palette.paper.withValues(alpha: .08));
     return DecoratedBox(
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        color: Palette.ink,
+        color: Palette.deep,
+        border: Border.fromBorderSide(BorderSide(color: Palette.line2)),
       ),
       child: Stack(
         children: [
@@ -44,7 +45,7 @@ class RecordDisc extends StatelessWidget {
                 height: 8,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Palette.ink,
+                  color: Palette.deep,
                 ),
               ),
             ),
@@ -61,7 +62,7 @@ class CrateBackLip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const DecoratedBox(
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       gradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -78,7 +79,7 @@ class CrateBox extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(22),
+        top: Radius.circular(24),
         bottom: Radius.circular(24),
       ),
       gradient: LinearGradient(
@@ -94,13 +95,13 @@ class CrateBox extends StatelessWidget {
       border: Border.all(color: Palette.line),
       boxShadow: [
         BoxShadow(
-          color: Palette.ink.withValues(alpha: .18),
+          color: Colors.black.withValues(alpha: .18),
           blurRadius: 18,
           spreadRadius: -10,
           offset: const Offset(0, -10),
         ),
         BoxShadow(
-          color: Palette.ink.withValues(alpha: .08),
+          color: Colors.black.withValues(alpha: .08),
           blurRadius: 26,
           offset: const Offset(0, 12),
         ),
@@ -118,7 +119,10 @@ class CrateBox extends StatelessWidget {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             stops: const [0, .4],
-            colors: [Color.lerp(Palette.sunk, Palette.ink, .14)!, Palette.sunk],
+            colors: [
+              Color.lerp(Palette.sunk, Palette.deep, .14)!,
+              Palette.sunk,
+            ],
           ),
         ),
       ),

@@ -8,16 +8,6 @@ import '../theme.dart';
 import 'motion.dart';
 import 'reveal.dart';
 
-/// 사진이 주인공인 어두운 페이지의 색입니다. 만들기와 곡 화면이 같이 씁니다.
-abstract final class Night {
-  static const ground = Color(0xFF131316);
-  static const raised = Color(0xFF232328);
-  static const line = Color(0xFF34343A);
-  static const text = Color(0xFFF6F4EF);
-  static const dim = Color(0xFFB0AFB6);
-  static const bad = Color(0xFFFF8F84);
-}
-
 /// 화면을 통째로 쓰는 페이지로 넘어갑니다. 누른 자리에서 퍼지며 열리고, 닫으면 그 자리로 오므라듭니다.
 Future<T?> openPage<T>(BuildContext context, Widget page) {
   final shape = revealBag.next();
@@ -81,7 +71,7 @@ class _NightPageState extends State<NightPage> {
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.light,
     child: Scaffold(
-      backgroundColor: Night.ground,
+      backgroundColor: Palette.ground,
       body: LayoutBuilder(
         builder: (context, box) => Stack(
           children: [
@@ -215,17 +205,17 @@ class _TopBar extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(72, top, 20, 0),
         alignment: Alignment.centerLeft,
         decoration: const BoxDecoration(
-          color: Night.ground,
-          border: Border(bottom: BorderSide(color: Night.line)),
+          color: Palette.ground,
+          border: Border(bottom: BorderSide(color: Palette.line)),
         ),
         child: Text(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 17,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: Night.text,
+            color: Palette.ink,
           ),
         ),
       ),
@@ -267,7 +257,7 @@ class _Photo extends StatelessWidget {
                 Color(0x00131316),
                 Color(0x26131316),
                 Color(0xD9131316),
-                Night.ground,
+                Palette.ground,
               ],
             ),
           ),
@@ -284,11 +274,11 @@ class _Photo extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 32,
+                  fontSize: 28,
                   height: 1.25,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -.4,
-                  color: Night.text,
+                  color: Palette.ink,
                 ),
               ),
               if (page.note.isNotEmpty)
@@ -298,7 +288,10 @@ class _Photo extends StatelessWidget {
                     page.note,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15, color: Night.dim),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      color: Palette.secondary,
+                    ),
                   ),
                 ),
             ],
@@ -321,7 +314,7 @@ class _Back extends StatelessWidget {
       minimumSize: const Size.square(46),
     ),
     onPressed: () => Navigator.of(context).maybePop(),
-    icon: const Icon(Icons.arrow_back_rounded, color: Night.text),
+    icon: const Icon(Icons.arrow_back_rounded, color: Palette.ink),
   );
 }
 
@@ -350,21 +343,21 @@ class NightButton extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
             error!,
-            style: const TextStyle(fontSize: 14, color: Night.bad),
+            style: const TextStyle(fontSize: 14, color: Palette.bad),
           ),
         ),
       FilledButton(
         key: const Key('make-send'),
         style: FilledButton.styleFrom(
           backgroundColor: Palette.butter,
-          foregroundColor: Palette.ink,
-          disabledBackgroundColor: Night.raised,
-          disabledForegroundColor: Night.dim,
+          foregroundColor: Palette.deep,
+          disabledBackgroundColor: Palette.surface,
+          disabledForegroundColor: Palette.secondary,
           minimumSize: const Size.fromHeight(58),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
         onPressed: onPressed,
         child: busy
@@ -372,7 +365,7 @@ class NightButton extends StatelessWidget {
                 dimension: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.2,
-                  color: Night.text,
+                  color: Palette.ink,
                 ),
               )
             : Text(label),

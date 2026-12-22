@@ -63,7 +63,7 @@ class _HeaderedBodyState extends State<HeaderedBody> {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0x1F16161A), Color(0x0016161A)],
+                          colors: [Color(0x66000000), Color(0x00000000)],
                         ),
                       ),
                     ),

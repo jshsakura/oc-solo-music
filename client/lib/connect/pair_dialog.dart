@@ -137,7 +137,7 @@ class _PairDialogState extends State<_PairDialog> {
                 _paired != null ? s.pairDone(_paired!) : s.pairShowTitle,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -162,29 +162,33 @@ class _PairDialogState extends State<_PairDialog> {
                           key: ValueKey('wait'),
                           child: Padding(
                             padding: EdgeInsets.all(12),
-                            child: Bone(radius: 14),
+                            child: Bone(radius: 16),
                           ),
                         )
                       : PulseRings(
                           key: ValueKey(offer.uri),
                           active: !expired,
                           spread: 14,
-                          radius: 14,
+                          radius: 16,
                           child: AnimatedOpacity(
                             opacity: expired ? 0.15 : 1,
                             duration: const Duration(milliseconds: 300),
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
+                            child: Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Palette.paper,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                               child: QrImageView(
                                 data: offer.uri,
                                 padding: EdgeInsets.zero,
                                 eyeStyle: const QrEyeStyle(
                                   eyeShape: QrEyeShape.circle,
-                                  color: Palette.ink,
+                                  color: Palette.deep,
                                 ),
                                 dataModuleStyle: const QrDataModuleStyle(
                                   dataModuleShape: QrDataModuleShape.circle,
-                                  color: Palette.ink,
+                                  color: Palette.deep,
                                 ),
                               ),
                             ),

@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../l10n.dart';
 import '../theme.dart';
-import '../widgets/night_page.dart';
 
 /// 곡 파일에 담긴 정보입니다. 스타일과 가사는 복사할 수 있어서 같은 결의 곡을 다시 만들 때 그대로 붙여 넣습니다.
 class InfoPanel extends StatefulWidget {
@@ -126,21 +125,21 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(vertical: 13),
     decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: Night.line)),
+      border: Border(bottom: BorderSide(color: Palette.line)),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           width: 96,
-          child: Text(label, style: const TextStyle(color: Night.dim)),
+          child: Text(label, style: const TextStyle(color: Palette.secondary)),
         ),
         Expanded(
           child: SelectableText(
             value,
             textAlign: TextAlign.end,
             style: const TextStyle(
-              color: Night.text,
+              color: Palette.ink,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
@@ -187,9 +186,9 @@ class _BlockState extends State<_Block> {
               (i == lines.length - 1 ? '' : '\n'),
           style: _section.hasMatch(line)
               ? const TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Night.dim,
+                  color: Palette.secondary,
                 )
               : null,
         ),
@@ -230,9 +229,9 @@ class _BlockState extends State<_Block> {
               child: Text(
                 widget.label,
                 style: const TextStyle(
-                  fontSize: 18,
+                  fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  color: Night.text,
+                  color: Palette.ink,
                 ),
               ),
             ),
@@ -249,14 +248,18 @@ class _BlockState extends State<_Block> {
         ),
         SelectableText.rich(
           TextSpan(children: _lines(_open || !_long ? widget.text : _short)),
-          style: const TextStyle(fontSize: 16, height: 1.65, color: Night.text),
+          style: const TextStyle(
+            fontSize: 16,
+            height: 1.65,
+            color: Palette.ink,
+          ),
         ),
         if (_long)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
               style: TextButton.styleFrom(
-                foregroundColor: Night.dim,
+                foregroundColor: Palette.secondary,
                 padding: EdgeInsets.zero,
               ),
               onPressed: () => setState(() => _open = !_open),
@@ -279,10 +282,10 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     decoration: BoxDecoration(
-      color: Night.raised,
+      color: Palette.surface,
       borderRadius: BorderRadius.circular(100),
     ),
-    child: Text(text, style: const TextStyle(fontSize: 14, color: Night.text)),
+    child: Text(text, style: const TextStyle(fontSize: 14, color: Palette.ink)),
   );
 }
 
@@ -297,7 +300,7 @@ class _Note extends StatelessWidget {
     child: Text(
       text,
       textAlign: TextAlign.center,
-      style: const TextStyle(color: Night.dim),
+      style: const TextStyle(color: Palette.secondary),
     ),
   );
 }

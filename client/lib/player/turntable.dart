@@ -791,10 +791,7 @@ class _Disc extends StatelessWidget {
     const spindle = SizedBox.square(
       dimension: 8,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Palette.ground,
-        ),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: Palette.paper),
       ),
     );
     Widget face(BuildContext context, int _, Widget? _) {
@@ -1196,17 +1193,17 @@ class _DropGuide extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
-          ..color = Palette.ink,
+          ..color = Palette.deep,
       )
-      ..drawCircle(end, 5.5, Paint()..color = Palette.surface)
-      ..drawCircle(end, 3.5, Paint()..color = Palette.ink);
+      ..drawCircle(end, 5.5, Paint()..color = Palette.paper)
+      ..drawCircle(end, 3.5, Paint()..color = Palette.deep);
 
     _pill(
       canvas,
       startLabel,
       start + const Offset(24, 12),
       Palette.butter,
-      Palette.ink,
+      Palette.deep,
       alignRight: true,
       bold: snapped,
     );
@@ -1214,8 +1211,8 @@ class _DropGuide extends CustomPainter {
       canvas,
       endLabel,
       end + const Offset(-12, 12),
-      Palette.surface,
-      Palette.ink,
+      Palette.paper,
+      Palette.deep,
       alignRight: true,
     );
     if (onRecord && !snapped) {
@@ -1223,7 +1220,7 @@ class _DropGuide extends CustomPainter {
         canvas,
         nowLabel,
         armTip(pivot, arm) + const Offset(-14, -30),
-        Palette.ink,
+        Palette.deep,
         Palette.butter,
         alignRight: true,
         bold: true,
@@ -1264,7 +1261,7 @@ class _DropGuide extends CustomPainter {
           box.shift(const Offset(0, 1.5)),
           const Radius.circular(100),
         ),
-        Paint()..color = const Color(0x2616161A),
+        Paint()..color = const Color(0x66000000),
       )
       ..drawRRect(
         RRect.fromRectAndRadius(box, const Radius.circular(100)),

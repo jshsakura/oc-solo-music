@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../l10n.dart';
 import '../store/local_value.dart';
+import '../widgets/crate_chip.dart';
 import '../widgets/scroll_header.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
@@ -230,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           Text(
                             s.tabHome,
                             style: const TextStyle(
-                              fontSize: 26,
+                              fontSize: 28,
                               fontWeight: FontWeight.w800,
                               color: Palette.ink,
                               letterSpacing: -.4,
@@ -249,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                               ],
                             ),
-                            style: letterStyle(30),
+                            style: letterStyle(30, color: Palette.ink),
                           ),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -303,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         for (final c in HomeCrate.values)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: _Chip(
+                            child: CrateChip(
                               label: _crateName(s, c),
                               on: c == _crate,
                               onTap: () => _pick(c),
@@ -366,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget _fitStage(Widget stage) => Align(
     alignment: Alignment.topCenter,
     child: FittedBox(
-      fit: BoxFit.scaleDown,
+      fit: BoxFit.contain,
       alignment: Alignment.topCenter,
       child: stage,
     ),
@@ -449,46 +450,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
   }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.on, required this.onTap});
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: on,
-    child: MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 150),
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: on ? Palette.ink : Palette.surface,
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: on ? Palette.ink : Palette.line),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: on ? Palette.ground : Palette.secondary,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// 판 상자와 책장 보기를 바꾸는 둥근 단추입니다. 지금 보기가 아닌 쪽의 그림을 보여줍니다.

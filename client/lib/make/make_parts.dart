@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../theme.dart';
-import '../widgets/night_page.dart';
 import '../widgets/motion.dart';
 import 'make_draft.dart';
 import 'theme_art.dart';
@@ -17,9 +16,9 @@ class MakeLabel extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     text,
     style: const TextStyle(
-      fontSize: 15,
+      fontSize: 16,
       fontWeight: FontWeight.w600,
-      color: Night.text,
+      color: Palette.ink,
     ),
   );
 }
@@ -46,15 +45,15 @@ class MakeField extends StatelessWidget {
     maxLines: maxLines,
     maxLength: maxLength,
     // 폰 브라우저가 입력칸을 누를 때 확대하지 않도록 글자를 16 보다 크게 둡니다.
-    style: const TextStyle(fontSize: 17, height: 1.5, color: Night.text),
+    style: const TextStyle(fontSize: 16, height: 1.5, color: Palette.ink),
     cursorColor: Palette.butter,
     decoration: InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Night.dim),
+      hintStyle: const TextStyle(color: Palette.secondary),
       hintMaxLines: 3,
       counterText: '',
       filled: true,
-      fillColor: Night.raised,
+      fillColor: Palette.surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide.none,
@@ -159,10 +158,10 @@ class _ThemeStripState extends State<ThemeStrip> {
           width: _side,
           height: _side,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16)),
           foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: on ? Border.all(color: Night.text, width: 3) : null,
+            borderRadius: BorderRadius.circular(16),
+            border: on ? Border.all(color: Palette.ink, width: 3) : null,
           ),
           child: ThemeArt(id: t.id, size: _side),
         ),
@@ -189,8 +188,8 @@ class VocalsPicker extends StatelessWidget {
     height: 52,
     padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
-      color: Night.raised,
-      borderRadius: BorderRadius.circular(26),
+      color: Palette.surface,
+      borderRadius: BorderRadius.circular(24),
     ),
     child: Stack(
       children: [
@@ -203,8 +202,8 @@ class VocalsPicker extends StatelessWidget {
             heightFactor: 1,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: Night.text,
-                borderRadius: BorderRadius.circular(22),
+                color: Palette.ink,
+                borderRadius: BorderRadius.circular(24),
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x1A161A1A),
@@ -245,7 +244,9 @@ class VocalsPicker extends StatelessWidget {
                                 fontWeight: v == value
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                color: v == value ? Palette.ink : Night.dim,
+                                color: v == value
+                                    ? Palette.deep
+                                    : Palette.secondary,
                               ),
                             ),
                           ),
@@ -294,14 +295,14 @@ class CountDot extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: on ? Night.text : Night.raised,
+              color: on ? Palette.ink : Palette.surface,
             ),
             child: Text(
               '$count',
               style: TextStyle(
-                fontSize: 15,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: on ? Palette.ink : Night.dim,
+                color: on ? Palette.deep : Palette.secondary,
               ),
             ),
           ),

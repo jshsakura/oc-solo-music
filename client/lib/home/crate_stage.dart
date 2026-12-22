@@ -10,8 +10,8 @@ import '../widgets/sleeve.dart';
 import 'crate_math.dart';
 import 'crate_parts.dart';
 
-/// 판 상자를 그리는 기준 크기입니다. 화면에 맞춰 통째로 줄어듭니다.
-const stageWidth = 390.0;
+/// 판 상자를 그리는 기준 크기입니다. 화면에 맞춰 통째로 커지거나 줄어듭니다.
+const stageWidth = 350.0;
 const stageHeight = 470.0;
 const _size = 270.0;
 const _left = (stageWidth - _size) / 2;
@@ -138,8 +138,8 @@ class CrateStage extends StatelessWidget {
             )
           else
             Positioned(
-              left: 50,
-              right: 50,
+              left: 30,
+              right: 30,
               top: 0,
               bottom: 110,
               child: Center(
@@ -198,7 +198,7 @@ class CrateStage extends StatelessWidget {
             borderRadius: BorderRadius.circular(100),
             boxShadow: [
               BoxShadow(
-                color: Palette.ink.withValues(alpha: .25),
+                color: Palette.deep.withValues(alpha: .25),
                 blurRadius: 16,
                 offset: const Offset(0, 6),
               ),
@@ -210,15 +210,15 @@ class CrateStage extends StatelessWidget {
               const Icon(
                 Icons.play_arrow_rounded,
                 size: 16,
-                color: Palette.ink,
+                color: Palette.deep,
               ),
               const SizedBox(width: 6),
               Text(
                 loadLabel,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: Palette.ink,
+                  color: Palette.deep,
                 ),
               ),
             ],
@@ -274,7 +274,7 @@ class _SleeveBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onCover = track.hasCover;
-    final ink = onCover ? Palette.surface : Palette.ink;
+    final ink = onCover ? Palette.paper : Palette.deep;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -291,19 +291,19 @@ class _SleeveBody extends StatelessWidget {
             ),
           ),
         ),
-        Sleeve(track: track, api: api, size: _size, radius: 12),
+        Sleeve(track: track, api: api, size: _size, radius: 16),
         if (onCover)
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   stops: const [.4, .85],
                   colors: [
-                    Palette.ink.withValues(alpha: 0),
-                    Palette.ink.withValues(alpha: .6),
+                    Palette.deep.withValues(alpha: 0),
+                    Palette.deep.withValues(alpha: .6),
                   ],
                 ),
               ),
@@ -322,7 +322,7 @@ class _SleeveBody extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: ink,
                 ),
@@ -348,7 +348,7 @@ class _SleeveBone extends StatelessWidget {
     height: _size,
     decoration: BoxDecoration(
       color: Palette.sunk,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       border: Border.all(color: Palette.line),
     ),
     padding: const EdgeInsets.fromLTRB(18, 0, 18, 54),
@@ -358,7 +358,7 @@ class _SleeveBone extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TextBone(
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           width: 150,
           color: Palette.line,
         ),

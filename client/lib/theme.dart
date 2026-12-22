@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// 쿠킹호일 웹의 밝은 팔레트를 그대로 씁니다.
+/// 판과 표지가 돋보이도록 어두운 바탕 한 벌만 씁니다.
 abstract final class Palette {
-  static const ground = Color(0xFFF2F1EE);
-  static const surface = Color(0xFFFFFFFF);
-  static const sunk = Color(0xFFEBE9E4);
-  static const line = Color(0xFFE2E0DA);
-  static const line2 = Color(0xFFD3D0C8);
-  static const ink = Color(0xFF16161A);
-  static const secondary = Color(0xFF55555E);
-  static const faint = Color(0xFF8D8C93);
-  static const off = Color(0xFFA5A4A0);
+  static const ground = Color(0xFF131316);
+  static const surface = Color(0xFF232328);
+  static const sunk = Color(0xFF2E2E34);
+  static const line = Color(0xFF34343A);
+  static const line2 = Color(0xFF55555E);
+
+  /// 바탕 위의 글자와 아이콘입니다.
+  static const ink = Color(0xFFF6F4EF);
+  static const secondary = Color(0xFFB0AFB6);
+  static const faint = Color(0xFF9A99A1);
+  static const off = Color(0xFF85848C);
+
   static const butter = Color(0xFFFFC23D);
-  static const bad = Color(0xFFCC3E34);
-  static const good = Color(0xFF1E8E5A);
+  static const bad = Color(0xFFFF8F84);
+  static const good = Color(0xFF5FD39A);
+
+  /// 노란 단추와 밝은 표지처럼 환한 면 위의 글자입니다.
+  static const deep = Color(0xFF16161A);
+
+  /// 사진 위의 글자와 QR 바탕처럼 늘 흰 자리입니다.
+  static const paper = Color(0xFFFFFFFF);
 
   static const _sleeves = [
     Color(0xFFB9C8F0),
@@ -43,7 +52,12 @@ ThemeData buildTheme([String language = 'ko']) {
     scaffoldBackgroundColor: Palette.ground,
     colorScheme: ColorScheme.fromSeed(
       seedColor: Palette.butter,
+      brightness: Brightness.dark,
+      primary: Palette.butter,
+      onPrimary: Palette.deep,
       surface: Palette.surface,
+      onSurface: Palette.ink,
+      error: Palette.bad,
     ),
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
@@ -58,9 +72,10 @@ ThemeData buildTheme([String language = 'ko']) {
 }
 
 /// 판 라벨과 표지의 큰 첫 글자입니다. 쿠킹호일의 글자 타일과 같은 글꼴입니다.
-TextStyle letterStyle(double size) => GoogleFonts.baloo2(
-  fontSize: size,
-  fontWeight: FontWeight.w800,
-  height: 1,
-  color: Palette.ink,
-);
+TextStyle letterStyle(double size, {Color color = Palette.deep}) =>
+    GoogleFonts.baloo2(
+      fontSize: size,
+      fontWeight: FontWeight.w800,
+      height: 1,
+      color: color,
+    );

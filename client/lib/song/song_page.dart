@@ -104,13 +104,13 @@ class _SongPageState extends State<SongPage> {
                   key: const Key('song-play'),
                   style: FilledButton.styleFrom(
                     backgroundColor: Palette.butter,
-                    foregroundColor: Palette.ink,
+                    foregroundColor: Palette.deep,
                     minimumSize: const Size.fromHeight(56),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                     textStyle: const TextStyle(
-                      fontSize: 17,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -149,7 +149,7 @@ class _SongPageState extends State<SongPage> {
               _said!,
               style: TextStyle(
                 fontSize: 14,
-                color: _bad ? Night.bad : Night.dim,
+                color: _bad ? Palette.bad : Palette.secondary,
               ),
             ),
           ),
@@ -202,7 +202,7 @@ class _SongPageState extends State<SongPage> {
             child: TextButton(
               key: const Key('song-remove'),
               style: TextButton.styleFrom(
-                foregroundColor: Night.bad,
+                foregroundColor: Palette.bad,
                 minimumSize: const Size(0, 48),
               ),
               onPressed: () => _exit(SongExit.remove),
@@ -228,7 +228,7 @@ class _SongPageState extends State<SongPage> {
       isSelected: on,
       style: IconButton.styleFrom(minimumSize: const Size.square(50)),
       onPressed: onTap,
-      icon: Icon(icon, size: 26, color: on ? Palette.butter : Night.text),
+      icon: Icon(icon, size: 26, color: on ? Palette.butter : Palette.ink),
     ),
   );
 
@@ -248,13 +248,13 @@ class _SongPageState extends State<SongPage> {
             height: 56,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: on ? Night.text : Night.raised,
+              color: on ? Palette.ink : Palette.surface,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 21, color: on ? Palette.ink : Palette.butter),
+                Icon(icon, size: 21, color: on ? Palette.deep : Palette.butter),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -262,9 +262,9 @@ class _SongPageState extends State<SongPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: on ? Palette.ink : Night.text,
+                      color: on ? Palette.deep : Palette.ink,
                     ),
                   ),
                 ),

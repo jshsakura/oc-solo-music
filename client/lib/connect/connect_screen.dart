@@ -83,7 +83,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: Palette.bad),
+            style: FilledButton.styleFrom(
+              backgroundColor: Palette.bad,
+              foregroundColor: Palette.deep,
+            ),
             child: Text(s.deviceRemove),
           ),
         ],
@@ -142,25 +145,21 @@ class _ConnectScreenState extends State<ConnectScreen> {
                         Text(
                           s.signedInAs(me.email),
                           style: const TextStyle(
-                            fontSize: 13,
+                            fontSize: 14,
                             color: Palette.faint,
                           ),
                         ),
                       ],
                       if (_devices != null) ...[
-                        _Header(
-                          s.devicesTitle,
-                          note: s.devicesNote,
-                          action: s.deviceAdd,
-                          onAction: _pair,
-                        ),
+                        const SizedBox(height: 16),
+                        _PairCard(onTap: _pair),
+                        _Header(s.devicesTitle),
                         _Group(
                           children: [
                             if (_devices!.isEmpty)
                               _Row(
-                                icon: Icons.qr_code_2_rounded,
+                                icon: Icons.devices_other_rounded,
                                 title: s.devicesNone,
-                                sub: s.pairScanHint,
                               ),
                             for (final d in _devices!)
                               _Row(
@@ -228,7 +227,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 Text(
                   s.ownMusicNote,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, color: Palette.faint),
+                  style: const TextStyle(fontSize: 14, color: Palette.faint),
                 ),
               ],
             ),
@@ -253,14 +252,14 @@ class _ConnectSkeleton extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
     child: Row(
       children: [
-        const Bone(width: 40, height: 40, radius: 12),
+        const Bone(width: 48, height: 48, radius: 16),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextBone(style: const TextStyle(fontSize: 15), width: title),
-              TextBone(style: const TextStyle(fontSize: 12), width: sub),
+              TextBone(style: const TextStyle(fontSize: 16), width: title),
+              TextBone(style: const TextStyle(fontSize: 14), width: sub),
             ],
           ),
         ),
@@ -277,24 +276,20 @@ class _ConnectSkeleton extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 4),
-        const TextBone(style: TextStyle(fontSize: 13), width: 180),
+        const TextBone(style: TextStyle(fontSize: 14), width: 180),
+        const SizedBox(height: 16),
+        const Bone(height: 128, radius: 24),
         const Padding(
-          padding: EdgeInsets.fromLTRB(0, 24, 0, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextBone(
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                width: 90,
-              ),
-              TextBone(style: TextStyle(fontSize: 12), width: 220),
-            ],
+          padding: EdgeInsets.fromLTRB(0, 28, 0, 10),
+          child: TextBone(
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            width: 60,
           ),
         ),
         Container(
           decoration: BoxDecoration(
             color: Palette.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Palette.line),
           ),
           child: Column(
@@ -310,59 +305,90 @@ class _ConnectSkeleton extends StatelessWidget {
   );
 }
 
-class _Header extends StatelessWidget {
-  const _Header(this.title, {this.note, this.action, this.onAction});
-
-  final String title;
-  final String? note;
-  final String? action;
-  final VoidCallback? onAction;
+/// 기기를 잇는 큰 카드입니다. 누르면 QR 이 뜹니다.
+class _PairCard extends StatelessWidget {
+  const _PairCard({required this.onTap});
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Appear(index: 0, child: _header());
-
-  Widget _header() => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 24, 0, 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Palette.secondary,
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return Appear(
+      index: 0,
+      child: Semantics(
+        button: true,
+        label: s.deviceAdd,
+        child: Pressable(
+          key: const Key('pair-open'),
+          scale: .97,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Palette.butter,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    color: Palette.paper,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Icon(
+                    Icons.qr_code_2_rounded,
+                    size: 80,
+                    color: Palette.deep,
+                  ),
                 ),
-              ),
-              if (note != null)
-                Text(
-                  note!,
-                  style: const TextStyle(fontSize: 12, color: Palette.faint),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.deviceAdd,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Palette.deep,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        s.pairCardNote,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Palette.deep,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-            ],
-          ),
-        ),
-        if (action != null)
-          FilledButton.icon(
-            onPressed: onAction,
-            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-            label: Text(action!),
-            style: FilledButton.styleFrom(
-              backgroundColor: Palette.ink,
-              foregroundColor: Palette.ground,
-              shape: const StadiumBorder(),
-              visualDensity: VisualDensity.compact,
-              textStyle: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Appear(
+    index: 0,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(0, 28, 0, 10),
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
     ),
   );
 }
@@ -378,7 +404,7 @@ class _Group extends StatelessWidget {
     child: Container(
       decoration: BoxDecoration(
         color: Palette.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Palette.line),
       ),
       clipBehavior: Clip.antiAlias,
@@ -398,7 +424,7 @@ class _Row extends StatelessWidget {
   const _Row({
     required this.icon,
     required this.title,
-    required this.sub,
+    this.sub = '',
     this.trailing,
   });
 
@@ -413,11 +439,11 @@ class _Row extends StatelessWidget {
     child: Row(
       children: [
         Container(
-          width: 40,
-          height: 40,
+          width: 48,
+          height: 48,
           decoration: BoxDecoration(
             color: Palette.sunk,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Icon(icon, size: 22, color: Palette.ink),
         ),
@@ -429,14 +455,15 @@ class _Row extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              Text(
-                sub,
-                style: const TextStyle(fontSize: 12, color: Palette.faint),
-              ),
+              if (sub.isNotEmpty)
+                Text(
+                  sub,
+                  style: const TextStyle(fontSize: 14, color: Palette.faint),
+                ),
             ],
           ),
         ),
@@ -478,7 +505,11 @@ class _IconButton extends StatelessWidget {
             shape: BoxShape.circle,
             color: filled ? Palette.butter : Palette.sunk,
           ),
-          child: Icon(icon, size: 20, color: Palette.ink),
+          child: Icon(
+            icon,
+            size: 20,
+            color: filled ? Palette.deep : Palette.ink,
+          ),
         ),
       ),
     ),

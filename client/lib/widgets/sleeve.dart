@@ -28,7 +28,7 @@ class Sleeve extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x24161A1A),
+            color: Color(0x66000000),
             blurRadius: 10,
             offset: Offset(0, 4),
           ),

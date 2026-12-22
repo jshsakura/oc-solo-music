@@ -173,7 +173,7 @@ class _RecordBone extends StatelessWidget {
       const SizedBox(height: 10),
       TextBone(
         style: const TextStyle(
-          fontSize: 13.5,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           height: 1.3,
         ),
@@ -294,10 +294,10 @@ class _ShelfRecordState extends State<_ShelfRecord> {
                   : const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0x1416161A),
+                    color: const Color(0x66000000),
                     blurRadius: 8,
                     spreadRadius: -2,
                     offset: const Offset(0, 4),
@@ -365,7 +365,7 @@ class _ShelfRecordState extends State<_ShelfRecord> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: Palette.ink,
                     height: 1.3,

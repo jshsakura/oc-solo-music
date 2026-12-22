@@ -61,7 +61,7 @@ class _SkeletonState extends State<Skeleton>
                 end: Alignment.centerRight,
                 colors: const [
                   Color(0x00FFFFFF),
-                  Color(0x8CFFFFFF),
+                  Color(0x30FFFFFF),
                   Color(0x00FFFFFF),
                 ],
                 stops: const [.35, .5, .65],

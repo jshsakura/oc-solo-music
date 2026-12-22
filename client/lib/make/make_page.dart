@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../l10n.dart';
+import '../theme.dart';
 import '../widgets/motion.dart';
 import '../widgets/night_page.dart';
 import 'length_picker.dart';
@@ -336,6 +337,6 @@ class _Rule extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Padding(
     padding: EdgeInsets.fromLTRB(20, 20, 20, 20),
-    child: Divider(height: 1, color: Night.line),
+    child: Divider(height: 1, color: Palette.line),
   );
 }

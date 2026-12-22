@@ -129,7 +129,7 @@ class _CrateRowState extends State<CrateRow> {
           child: Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: const Color(0xB3FFFFFF),
+              color: Palette.surface,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Palette.line),
             ),

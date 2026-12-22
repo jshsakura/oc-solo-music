@@ -56,7 +56,7 @@ class _FineStripState extends State<FineStrip> {
       height: widget.height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Palette.ink,
+        color: Palette.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -105,7 +105,7 @@ class _FineStripState extends State<FineStrip> {
         tooltip: label,
         constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
         onPressed: () => _nudge(secs),
-        icon: Icon(icon, color: Palette.ground),
+        icon: Icon(icon, color: Palette.ink),
       );
 }
 
@@ -145,15 +145,15 @@ class _ZoomPainter extends CustomPainter {
       Offset(mid, top - 3),
       Offset(mid, size.height - 5),
       Paint()
-        ..color = Palette.surface
+        ..color = Palette.ink
         ..strokeWidth = 2,
     );
     final time = TextPainter(
       text: TextSpan(
         text: formatTimeFine(secs),
         style: const TextStyle(
-          color: Palette.surface,
-          fontSize: 13,
+          color: Palette.ink,
+          fontSize: 14,
           fontWeight: FontWeight.w700,
           fontFeatures: [FontFeature.tabularFigures()],
         ),

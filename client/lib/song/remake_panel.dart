@@ -4,6 +4,7 @@ import '../api.dart';
 import '../l10n.dart';
 import '../make/length_picker.dart';
 import '../make/make_parts.dart';
+import '../theme.dart';
 import '../widgets/night_page.dart';
 
 /// 만들어 둔 곡으로 무엇을 할지입니다.
@@ -99,7 +100,11 @@ class _RemakePanelState extends State<RemakePanel> {
         _inset(
           Text(
             _extend ? s.extendNote : s.remixNote,
-            style: const TextStyle(fontSize: 15, height: 1.5, color: Night.dim),
+            style: const TextStyle(
+              fontSize: 16,
+              height: 1.5,
+              color: Palette.secondary,
+            ),
           ),
         ),
         if (_extend && !_tooLong)
