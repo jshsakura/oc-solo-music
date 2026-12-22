@@ -154,14 +154,6 @@ void main() {
       expect(rumbleOffset(rumbleSecs * 0.9).distance, lessThan(0.2));
     });
 
-    test('shadow breath swings between 0 and 1', () {
-      expect(breath(0), closeTo(0, 1e-9));
-      expect(breath(1.6), closeTo(1, 1e-9));
-      for (var t = 0.0; t < 10; t += 0.1) {
-        expect(breath(t), inInclusiveRange(0, 1));
-      }
-    });
-
     test('scrub ticks change cell every couple of seconds', () {
       expect(scrubTick(0), scrubTick(scrubTickSecs - 0.01));
       expect(scrubTick(scrubTickSecs), isNot(scrubTick(0)));

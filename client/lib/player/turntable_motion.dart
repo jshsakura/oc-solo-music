@@ -125,9 +125,6 @@ Offset rumbleOffset(double t) {
   );
 }
 
-/// 판 그림자가 숨 쉬듯 커졌다 작아지는 정도입니다. 3.2초 주기로 0 과 1 사이를 오갑니다.
-double breath(double t) => 0.5 - 0.5 * cos(2 * pi * t / 3.2);
-
 /// 손으로 돌리는 위치가 몇 번째 틱 칸에 있는지입니다. 칸이 바뀔 때 손끝에 틱을 줍니다.
 int scrubTick(double secs) => (secs / scrubTickSecs).floor();
 

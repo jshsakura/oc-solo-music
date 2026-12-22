@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import html
 import json
+import logging
 import os
 import re
 import secrets
@@ -373,6 +374,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+events = logging.getLogger("uvicorn.error")  # 서버 로그에 보이는 자리입니다
 
 
 class SoloError(Exception):
@@ -909,6 +912,7 @@ def api_pair_claim(body: Claim):
     device = auth.claim_pair_code(LIB, body.code, body.name, body.platform)
     if device is None:
         raise SoloError(400, "pair.invalid")
+    events.info("device paired: %s", device["id"])
     return device
 
 
@@ -923,6 +927,7 @@ def api_device_remove(device_id: str, request: Request):
     owner_only(request)
     if not auth.remove_device(LIB, device_id):
         raise SoloError(404, "device.not_found")
+    events.info("device unpaired: %s", device_id)
     return {"removed": device_id}
 
 

@@ -11,6 +11,7 @@ import '../api.dart';
 import '../player_controller.dart';
 import '../theme.dart';
 import '../l10n.dart';
+import '../widgets/baked.dart';
 import '../widgets/skeleton.dart';
 import 'turntable_motion.dart';
 
@@ -597,13 +598,6 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
           colors: [_Deck.top, _Deck.bottom],
         ),
         border: Border.all(color: _Deck.edge),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x2916161A),
-            blurRadius: 24,
-            offset: Offset(0, 10),
-          ),
-        ],
       ),
       clipBehavior: Clip.hardEdge,
       child: Stack(
@@ -617,7 +611,13 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
             top: _discTop - 8,
             width: _disc + 16,
             height: _disc + 16,
-            child: IgnorePointer(child: CustomPaint(painter: _GlassPlatter())),
+            child: IgnorePointer(
+              child: Baked(
+                painter: _GlassPlatter(),
+                size: Size.square(_disc + 16),
+                pad: 24,
+              ),
+            ),
           ),
           Positioned(
             left: _discLeft,
@@ -786,7 +786,10 @@ class _Disc extends StatelessWidget {
       ),
     );
     const grooves = RepaintBoundary(
-      child: SizedBox.expand(child: CustomPaint(painter: _Grooves())),
+      child: Baked(
+        painter: _Grooves(),
+        size: Size.square(TurntableState._disc),
+      ),
     );
     const spindle = SizedBox.square(
       dimension: 8,
@@ -797,36 +800,27 @@ class _Disc extends StatelessWidget {
     Widget face(BuildContext context, int _, Widget? _) {
       final m = motion;
       final spin = (m._speed.abs() / normalSpeed).clamp(0.0, 1.0);
-      final b = m._reduce ? 0.0 : breath(m._clock) * spin;
       final turn = m._rot * pi / 180;
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFF111113),
-          boxShadow: [
-            BoxShadow(
-              color: Color.fromRGBO(22, 26, 26, 0.22 - 0.05 * b),
-              blurRadius: 22 + 8 * b,
-              offset: Offset(0, 8 + 3 * b),
-            ),
-          ],
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Transform.rotate(angle: turn, child: grooves),
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _Sheen(
-                  strength: 0.55 + 0.45 * spin,
-                  drift: m._reduce ? 0 : 0.18 * sin(m._clock * 0.7),
-                ),
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          const Baked(
+            painter: _DiscBase(),
+            size: Size.square(TurntableState._disc),
+            pad: 48,
+          ),
+          Transform.rotate(angle: turn, child: grooves),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _Sheen(
+                strength: 0.55 + 0.45 * spin,
+                drift: m._reduce ? 0 : 0.18 * sin(m._clock * 0.7),
               ),
             ),
-            Transform.rotate(angle: turn, child: label),
-            spindle,
-          ],
-        ),
+          ),
+          Transform.rotate(angle: turn, child: label),
+          spindle,
+        ],
       );
     }
 
@@ -848,6 +842,29 @@ class _Letter extends StatelessWidget {
     color: Palette.butter,
     child: Center(child: Text(track.letter, style: letterStyle(40))),
   );
+}
+
+/// 판의 검은 바탕과 그 아래로 번지는 그림자입니다.
+class _DiscBase extends CustomPainter {
+  const _DiscBase();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final r = size.width / 2;
+    canvas
+      ..drawCircle(
+        center + const Offset(0, 9),
+        r,
+        Paint()
+          ..color = const Color(0x35161A1A)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13),
+      )
+      ..drawCircle(center, r, Paint()..color = const Color(0xFF111113));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// 판의 홈입니다. 한 번 그려 두고 돌리기만 합니다. 아주 가는 홈을 촘촘히 긋고,

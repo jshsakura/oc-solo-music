@@ -13,6 +13,7 @@ import 'l10n.dart';
 import 'platform/safe_area.dart';
 import 'shell.dart';
 import 'theme.dart';
+import 'widgets/reveal.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -91,7 +92,7 @@ class _SoloAppState extends State<SoloApp> {
           value: SystemUiOverlayStyle.light,
           child: Theme(
             data: buildTheme(Localizations.localeOf(context).languageCode),
-            child: child!,
+            child: RevealStage(child: child!),
           ),
         ),
       );
