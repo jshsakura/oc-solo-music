@@ -769,6 +769,16 @@ def api_delete(track_id: str) -> dict:
     return {"archived": track_id}
 
 
+@app.delete("/api/tracks/{track_id}/file")
+def api_erase(track_id: str) -> dict:
+    """곡 파일까지 지웁니다. 공유 링크도 함께 끊어, 같은 이름의 곡이 다시 들어와도 옛 링크로 열리지 않습니다."""
+    if library.locate(LIB, track_id) is None:
+        raise SoloError(404, "track.not_found")
+    shares.stop(LIB, track_id)
+    library.erase(LIB, track_id)
+    return {"erased": track_id}
+
+
 @app.get("/api/archive")
 def api_archive() -> list[dict]:
     return list_archived()

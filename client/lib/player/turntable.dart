@@ -47,7 +47,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
   /// 바늘을 잡는 자리의 왼쪽 끝입니다. 그 왼쪽은 판을 돌리는 자리입니다.
   static const _armLeft = 268.0;
 
-  late final Ticker _ticker = createTicker(_tick);
+  late final Ticker _ticker;
   late final AnimationController _swap = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 300),
@@ -101,6 +101,7 @@ class TurntableState extends State<Turntable> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_tick);
     // 화면에 다시 들어왔을 때 이미 재생 중이면 바늘과 판이 제자리에 있는 채로 시작합니다.
     _wasPlaying = _c.playing;
     _trackId = _c.current?.id;

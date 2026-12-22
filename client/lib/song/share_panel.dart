@@ -37,7 +37,7 @@ class _SharePanelState extends State<SharePanel> {
   void initState() {
     super.initState();
     // 이미 공유 중인 곡이면 쓰던 링크를 바로 보여 줍니다.
-    if (widget.track.shared) unawaited(_share());
+    if (widget.track.shared) unawaited(_share(isNew: false));
   }
 
   @override
@@ -60,11 +60,11 @@ class _SharePanelState extends State<SharePanel> {
     }
   }
 
-  Future<void> _share() => _run(() async {
+  Future<void> _share({bool isNew = true}) => _run(() async {
     final link = await widget.api.share(widget.track.id);
     if (!mounted) return;
     setState(() => _link = link);
-    if (!widget.track.shared) widget.onChanged();
+    if (isNew) widget.onChanged();
   });
 
   Future<void> _stop() => _run(() async {

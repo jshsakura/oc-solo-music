@@ -62,3 +62,11 @@ def test_a_title_cannot_put_markup_or_placeholders_into_the_page(c, monkeypatch)
     assert "A&quot;B" in page.text
     assert "default-src 'none'" in page.headers["content-security-policy"]
     assert "noindex" in page.headers["x-robots-tag"]
+
+
+def test_erasing_a_song_ends_its_link(c):
+    link = share(c)
+    assert c.delete("/api/tracks/one/file").status_code == 401
+    assert c.get(link).status_code == 200
+    assert c.delete("/api/tracks/one/file", headers=basic("pw")).status_code == 200
+    assert c.get(link).status_code == 404

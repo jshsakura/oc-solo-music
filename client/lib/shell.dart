@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -106,6 +108,7 @@ class _ShellState extends State<Shell> {
       final tracks = await widget.api.tracks();
       if (!mounted) return;
       setState(() => _tracks = tracks);
+      _ctl.refresh(tracks);
       if (_ctl.queue.isEmpty && tracks.isNotEmpty) await _ctl.load(tracks);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = e);
@@ -143,11 +146,15 @@ class _ShellState extends State<Shell> {
           await _jobs.refresh();
         case SongExit.remove:
           await _remove(t);
+        case SongExit.erase:
+          await _erase(t);
       }
     } on Exception catch (e) {
       _fail(e);
     }
   }
+
+  void _shareSong(Track t) => unawaited(_song(t, open: SongPanel.share));
 
   Future<bool> _like(Track t) async {
     if (_ctl.current?.id == t.id) {
@@ -188,6 +195,22 @@ class _ShellState extends State<Shell> {
           ),
         ),
       );
+  }
+
+  /// 곡 화면에서 한 번 더 확인한 뒤에만 옵니다. 되돌릴 수 없습니다.
+  Future<void> _erase(Track t) async {
+    await widget.api.erase(t.id);
+    if (!mounted) return;
+    setState(
+      () => _tracks = [
+        for (final x in _tracks)
+          if (x.id != t.id) x,
+      ],
+    );
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(S.of(context).erased)));
+    await _ctl.drop(t.id);
   }
 
   /// 만드는 중인 곡을 앞부분부터 듣습니다. 끝나면 보관함의 곡으로 이어집니다.
@@ -242,7 +265,12 @@ class _ShellState extends State<Shell> {
   }
 
   Widget _screen(AppTab tab) => switch (tab) {
-    AppTab.player => PlayerScreen(ctl: _ctl, loading: _loading, onInfo: _song),
+    AppTab.player => PlayerScreen(
+      ctl: _ctl,
+      loading: _loading,
+      onInfo: _song,
+      onShare: _shareSong,
+    ),
     AppTab.library => Builder(
       builder: (context) => ListenableBuilder(
         listenable: TickerMode.valuesOf(context).enabled ? _ctl : asleep,
@@ -359,7 +387,12 @@ class _ShellState extends State<Shell> {
               decoration: const BoxDecoration(
                 border: Border(left: BorderSide(color: Palette.line)),
               ),
-              child: PlayerScreen(ctl: _ctl, loading: _loading, onInfo: _song),
+              child: PlayerScreen(
+                ctl: _ctl,
+                loading: _loading,
+                onInfo: _song,
+                onShare: _shareSong,
+              ),
             ),
         ],
       ),

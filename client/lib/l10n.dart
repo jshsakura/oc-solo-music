@@ -111,6 +111,10 @@ abstract class S {
   String get menuUnlike;
   String get menuRemove;
   String get removedFromList;
+  String get eraseFile;
+  String get eraseNote;
+  String get eraseYes;
+  String get erased;
   String get menuInfo;
   String get infoStyle;
   String get infoGenre;
@@ -436,6 +440,14 @@ class _Ko extends S {
   String get menuRemove => '목록에서 빼기';
   @override
   String get removedFromList => '목록에서 뺐습니다';
+  @override
+  String get eraseFile => '파일까지 삭제';
+  @override
+  String get eraseNote => '서버에서 이 곡의 파일을 지웁니다. 되돌릴 수 없고, 공유 링크도 열리지 않습니다';
+  @override
+  String get eraseYes => '삭제';
+  @override
+  String get erased => '파일을 삭제했습니다';
   @override
   String get menuInfo => '곡 정보';
   @override
@@ -932,6 +944,15 @@ class _En extends S {
   @override
   String get removedFromList => 'Removed from the list';
   @override
+  String get eraseFile => 'Delete file';
+  @override
+  String get eraseNote =>
+      'This deletes the song file from the server. It cannot be undone, and any shared link stops working';
+  @override
+  String get eraseYes => 'Delete';
+  @override
+  String get erased => 'File deleted';
+  @override
   String get menuInfo => 'Song info';
   @override
   String get infoStyle => 'Style';
@@ -1426,6 +1447,14 @@ class _Ja extends S {
   String get menuRemove => 'リストから外す';
   @override
   String get removedFromList => 'リストから外しました';
+  @override
+  String get eraseFile => 'ファイルごと削除';
+  @override
+  String get eraseNote => 'サーバーからこの曲のファイルを削除します。元に戻せず、共有リンクも開けなくなります';
+  @override
+  String get eraseYes => '削除';
+  @override
+  String get erased => 'ファイルを削除しました';
   @override
   String get menuInfo => '曲の情報';
   @override

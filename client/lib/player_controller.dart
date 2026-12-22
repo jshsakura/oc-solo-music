@@ -249,6 +249,32 @@ class PlayerController extends ChangeNotifier {
     await _open(play: play);
   }
 
+  /// 보관함을 새로 받았을 때 대기열에 든 곡의 정보도 맞춥니다. 순서와 재생은 그대로입니다.
+  void refresh(List<Track> tracks) {
+    final fresh = {for (final t in tracks) t.id: t};
+    queue = List.unmodifiable([for (final t in queue) fresh[t.id] ?? t]);
+    notifyListeners();
+  }
+
+  /// 파일이 지워진 곡을 대기열에서 뺍니다. 재생 중이던 곡이면 다음 곡으로 넘어갑니다.
+  Future<void> drop(String id) async {
+    final at = queue.indexWhere((t) => t.id == id);
+    if (at < 0) return;
+    final wasPlaying = playing;
+    final wasCurrent = at == index;
+    queue = List.unmodifiable([
+      for (final t in queue)
+        if (t.id != id) t,
+    ]);
+    if (at < index) index--;
+    if (index >= queue.length) index = 0;
+    if (!wasCurrent) return notifyListeners();
+    if (queue.isNotEmpty) return _open(play: wasPlaying);
+    position = Duration.zero;
+    notifyListeners();
+    await _player.stop();
+  }
+
   Future<void> _open({required bool play}) async {
     final track = current;
     if (track == null) return;

@@ -23,12 +23,16 @@ class PlayerScreen extends StatefulWidget {
     required this.ctl,
     this.loading = false,
     this.onInfo,
+    this.onShare,
   });
 
   final PlayerController ctl;
 
   /// 지금 곡의 화면을 엽니다.
   final ValueChanged<Track>? onInfo;
+
+  /// 지금 곡의 공유 자리를 엽니다.
+  final ValueChanged<Track>? onShare;
 
   /// 보관함 목록을 받는 중입니다. 아직 올릴 곡이 없으면 제목 자리에 막대를 둡니다.
   final bool loading;
@@ -258,7 +262,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           ),
                         ),
                         SizedBox(height: gap),
-                        ControlRow(ctl: c, onHint: _setHint),
+                        ControlRow(
+                          ctl: c,
+                          onHint: _setHint,
+                          onShare: widget.onShare,
+                        ),
                         SizedBox(height: compact ? 8 : 14),
                       ],
                     ),

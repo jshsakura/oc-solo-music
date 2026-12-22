@@ -189,4 +189,27 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 3));
   });
+
+  testWidgets('the bottom row opens sharing for the song that is playing', (
+    t,
+  ) async {
+    final ctl = _FakeCtl()..index = 1;
+    final asked = <String>[];
+    await t.pumpWidget(
+      MaterialApp(
+        home: PlayerScreen(ctl: ctl, onShare: (track) => asked.add(track.id)),
+      ),
+    );
+    await t.tap(find.byKey(const Key('player-share')));
+    expect(asked, ['b']);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
+  });
+
+  test('a deleted song leaves the queue and the current song stays', () async {
+    final ctl = _FakeCtl()..index = 1;
+    await ctl.drop('a');
+    expect(ctl.queue.map((x) => x.id), ['b', 'c']);
+    expect(ctl.current?.id, 'b');
+  });
 }
