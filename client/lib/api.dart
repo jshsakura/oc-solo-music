@@ -317,15 +317,24 @@ class Api {
   }
 
   /// 이 서버에서 곡 만들기를 쓸 수 있는지입니다. 못 물어보면 없는 것으로 봅니다.
-  Future<bool> canMake() async {
-    try {
-      final res = await _client.get(_at('/api/app'));
-      if (res.statusCode != 200) return false;
-      final body = jsonDecode(res.body);
-      return body is Map && body['make'] == true;
-    } on Exception {
-      return false;
+  /// 페이지가 막 뜬 순간의 첫 요청은 로그인 쿠키가 붙기 전에 나가 401 을 받기도 해서, 401 이면 몇 번 다시 묻습니다.
+  Future<bool> canMake({
+    int tries = 3,
+    Duration wait = const Duration(milliseconds: 1500),
+  }) async {
+    for (var i = 0; i < tries; i++) {
+      if (i > 0) await Future<void>.delayed(wait);
+      try {
+        final res = await _client.get(_at('/api/app'));
+        if (res.statusCode == 401) continue;
+        if (res.statusCode != 200) return false;
+        final body = jsonDecode(res.body);
+        return body is Map && body['make'] == true;
+      } on Exception {
+        return false;
+      }
     }
+    return false;
   }
 
   /// 곡 설명으로 새 곡을 만들기 대기열에 넣습니다. 가사를 비우면 서버가 씁니다.

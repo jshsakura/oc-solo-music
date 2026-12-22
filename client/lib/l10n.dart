@@ -50,7 +50,6 @@ abstract class S {
   // 재생
   String get nowPlaying;
   String get lyricsLabel;
-  String get hintStart;
   String get hintRestart;
   String get hintPrevRecord;
   String get hintNextRecord;
@@ -256,8 +255,6 @@ class _Ko extends S {
   String get nowPlaying => '지금 재생';
   @override
   String get lyricsLabel => '가사';
-  @override
-  String get hintStart => '턴테이블을 톡 치거나 바늘을 내려 재생합니다';
   @override
   String get hintRestart => '처음으로 돌렸습니다';
   @override
@@ -623,8 +620,6 @@ class _En extends S {
   String get nowPlaying => 'Now playing';
   @override
   String get lyricsLabel => 'Lyrics';
-  @override
-  String get hintStart => 'Tap the record or drop the needle to play';
   @override
   String get hintRestart => 'Back to the start';
   @override
@@ -1004,8 +999,6 @@ class _Ja extends S {
   String get nowPlaying => '再生中';
   @override
   String get lyricsLabel => '歌詞';
-  @override
-  String get hintStart => 'レコードをタップするか針を落とすと再生します';
   @override
   String get hintRestart => '最初に戻しました';
   @override

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solo/add/add_screen.dart';
 import 'package:solo/add/deck.dart';
@@ -137,5 +139,21 @@ void main() {
       expect(find.text('Song b'), findsOneWidget);
       expect(find.text('Song a'), findsNothing);
     });
+  });
+
+  test('the make check asks again when the first answer is 401', () async {
+    var asked = 0;
+    final api = Api(
+      Uri.parse('http://192.0.2.1:38550'),
+      client: MockClient((_) async {
+        asked++;
+        return asked == 1
+            ? http.Response('', 401)
+            : http.Response('{"make": true}', 200);
+      }),
+    );
+
+    expect(await api.canMake(wait: Duration.zero), isTrue);
+    expect(asked, 2);
   });
 }

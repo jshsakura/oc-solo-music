@@ -132,4 +132,28 @@ void main() {
       expect(scrubTick(-0.5), -1);
     });
   });
+
+  group('fine needle', () {
+    test('a fast hand moves the needle one to one', () {
+      expect(fineGain(40), 1);
+      expect(fineGain(-40), 1);
+    });
+
+    test('a slow hand moves the needle a tenth as far', () {
+      expect(fineGain(1), fineGainMin);
+      expect(fineGain(0), fineGainMin);
+    });
+
+    test('speeds in between ease from fine to full', () {
+      final mid = fineGain(16.5);
+      expect(mid, greaterThan(fineGainMin));
+      expect(mid, lessThan(1));
+      expect(fineGain(10), lessThan(fineGain(20)));
+    });
+
+    test('fine time shows tenths of a second', () {
+      expect(formatTimeFine(83.47), '1:23.4');
+      expect(formatTimeFine(-1), '0:00.0');
+    });
+  });
 }

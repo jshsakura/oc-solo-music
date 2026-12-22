@@ -63,9 +63,8 @@ class _AddScreenState extends State<AddScreen> {
   @override
   void initState() {
     super.initState();
-    widget.api.canMake().then((on) {
-      if (mounted && on) setState(() => _canMake = true);
-    });
+    _checkMake();
+    widget.opened?.addListener(_checkMake);
     // 탭 화면은 앱이 뜰 때 한꺼번에 만들어지므로 여기서 클립보드를 읽으면 누르지도 않았는데 읽게 됩니다.
     // 폰 브라우저는 클립보드를 읽을 때마다 붙여넣기 확인 풍선을 띄우므로, 웹에서는 저절로 읽지 않고
     // 입력칸의 붙여넣기 단추를 누를 때만 읽습니다. 앱은 풍선이 없어 탭을 열 때 알아서 넣습니다.
@@ -102,8 +101,17 @@ class _AddScreenState extends State<AddScreen> {
     if (links.isNotEmpty) _say(S.of(context).pastedFromClipboard(links.length));
   }
 
+  /// 앱이 뜰 때와 추가 탭을 열 때마다 묻습니다. 한 번 실패해도 카드가 영영 숨지 않습니다.
+  void _checkMake() {
+    if (_canMake) return;
+    widget.api.canMake().then((on) {
+      if (mounted && on) setState(() => _canMake = true);
+    });
+  }
+
   @override
   void dispose() {
+    widget.opened?.removeListener(_checkMake);
     widget.opened?.removeListener(_pasteFromClipboard);
     _input.dispose();
     _focus.dispose();

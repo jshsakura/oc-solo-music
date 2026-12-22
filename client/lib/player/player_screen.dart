@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -34,8 +35,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _stage = GlobalKey();
   String? _hint;
 
+  Timer? _hintTimer;
+
+  /// 방금 한 동작의 알림을 잠깐 띄웠다가 치웁니다. 평소의 재생 화면에는 안내 문구가 없습니다.
   void _setHint(String text) {
+    _hintTimer?.cancel();
+    _hintTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) setState(() => _hint = null);
+    });
     if (text != _hint) setState(() => _hint = text);
+  }
+
+  @override
+  void dispose() {
+    _hintTimer?.cancel();
+    super.dispose();
   }
 
   void _prev() {
@@ -127,15 +141,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 playing: c.playing,
                               ),
                               const SizedBox(width: 12),
+                              // 평소에는 비워 두고, 방금 한 동작의 알림이나 열 수 없다는 말만 잠깐 띄웁니다.
                               Expanded(
                                 child: Align(
                                   alignment: Alignment.centerRight,
-                                  child: _HintChip(
-                                    text: c.error != null
-                                        ? S.of(context).cannotOpen
-                                        : (_hint ?? S.of(context).hintStart),
-                                    bad: c.error != null,
-                                  ),
+                                  child: c.error != null || _hint != null
+                                      ? _HintChip(
+                                          text: c.error != null
+                                              ? S.of(context).cannotOpen
+                                              : _hint!,
+                                          bad: c.error != null,
+                                        )
+                                      : const SizedBox.shrink(),
                                 ),
                               ),
                             ],
