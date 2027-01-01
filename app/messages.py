@@ -207,6 +207,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Device not found",
         "ja": "端末が見つかりませんでした",
     },
+    "auth.too_many": {
+        "ko": "비밀번호를 너무 많이 틀렸습니다. 잠시 뒤에 다시 해 주세요",
+        "en": "Too many wrong passwords. Try again in a few minutes",
+        "ja": "パスワードを何度も間違えました。しばらくしてからもう一度お試しください",
+    },
     "auth.required": {
         "ko": "인증이 필요합니다",
         "en": "Authentication required",

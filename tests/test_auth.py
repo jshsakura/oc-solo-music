@@ -131,3 +131,35 @@ def test_a_download_ticket_opens_only_that_song_and_only_for_a_while(lib, monkey
         track, _ = main.tickets[ticket]
         main.tickets[ticket] = (track, 0.0)
         assert c.get(f"/api/download/one?ticket={ticket}").status_code == 401
+
+
+def test_many_wrong_passwords_lock_the_address_for_a_while(lib, monkeypatch):
+    with make_client(lib, monkeypatch, password="pw") as c:
+        for _ in range(10):
+            assert c.get("/api/me", headers=basic("nope")).status_code == 401
+        locked = c.get("/api/me", headers=basic("pw"))
+        assert locked.status_code == 429 and locked.json()["code"] == "auth.too_many"
+        assert int(locked.headers["retry-after"]) > 0
+
+
+def test_a_locked_address_still_gets_in_with_a_device_token(lib, monkeypatch):
+    with make_client(lib, monkeypatch, password="pw") as c:
+        bearer = {"authorization": "Bearer " + pair(c, basic("pw"))["token"]}
+        for _ in range(10):
+            c.get("/api/me", headers=basic("nope"))
+        assert c.get("/api/me", headers=bearer).status_code == 200
+
+
+def test_the_lock_opens_again_after_the_window():
+    throttle = auth.Throttle(limit=2, window=60)
+    throttle.fail("a", now=0.0)
+    throttle.fail("a", now=1.0)
+    assert throttle.wait("a", now=2.0) == 58.0
+    assert throttle.wait("b", now=2.0) == 0.0
+    assert throttle.wait("a", now=61.0) == 0.0
+
+
+def test_every_page_tells_the_browser_not_to_guess_types_or_frame_it(client):
+    headers = client.get("/api/tracks").headers
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["x-frame-options"] == "SAMEORIGIN"

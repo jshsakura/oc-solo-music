@@ -36,9 +36,9 @@ void main() {
     final e = ApiException(
       ApiFail.add,
       status: 400,
-      detail: '수노나 유튜브 주소가 아닙니다',
+      detail: '수노 곡 주소가 아닙니다',
     );
-    expect(S.forLanguage('ko').describe(e), contains('수노나'));
+    expect(S.forLanguage('ko').describe(e), contains('수노 곡 주소가 아닙니다'));
     final bare = ApiException(ApiFail.add, status: 400);
     expect(S.forLanguage('en').describe(bare), 'Could not add that link (400)');
     expect(S.forLanguage('ja').describe(StateError('x')), 'サーバーにつながりませんでした');

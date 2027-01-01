@@ -1,17 +1,17 @@
-# solo
+# Solo client
 
-A new Flutter project.
+The Solo player screen. One Flutter codebase builds the web app the server hands out and the Android app.
 
-## Getting Started
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run -d chrome
+```
 
-This project is a starting point for a Flutter application.
+- `lib/shell.dart` holds the tabs and the screen switch.
+- `lib/player/` is the turntable, `lib/home/` the crates and shelf, `lib/add/` and `lib/make/` adding and making songs, `lib/connect/` devices and share links.
+- `lib/theme.dart` has the one dark palette every screen uses.
+- `lib/l10n.dart` has every string in Korean, English and Japanese.
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The server builds the web app in its `Dockerfile`. CI builds the signed Android APK and puts it in the image as `/solo.apk`.
