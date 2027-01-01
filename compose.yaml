@@ -11,6 +11,10 @@ services:
       TZ: ${TZ:-Asia/Seoul}
       # 인터넷에 직접 열면 반드시 정합니다. 앞단에 다른 인증이 있으면 비워 둡니다.
       SOLO_PASSWORD: ${SOLO_PASSWORD:-}
+      SOLO_PUBLIC_URL: ${SOLO_PUBLIC_URL:-}
+      SOLO_ACCESS_TEAM: ${SOLO_ACCESS_TEAM:-}
+      SOLO_ACCESS_AUD: ${SOLO_ACCESS_AUD:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
     volumes:
       # 곡 파일, 표지, solo.db(기기 토큰은 해시로만)가 여기에 남습니다.
       - ${SOLO_LIBRARY:-./library}:/library

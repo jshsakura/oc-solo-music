@@ -101,8 +101,22 @@ docker compose up -d
 | `SOLO_LIBRARY` | `./library` | 곡과 표지를 두는 폴더. 캐시 `solo.db` 도 여기 생깁니다 |
 | `SOLO_PASSWORD` | 비어 있음 | 정하면 모든 요청에 HTTP Basic 인증을 겁니다(사용자 이름은 아무거나) |
 | `TZ` | `Asia/Seoul` | 시간대 |
+| `SOLO_PUBLIC_URL` | 비어 있음 | 밖에서 여는 주소(예: `https://solo.example.com`). QR 과 공유 링크에 이 주소를 넣습니다. 비우면 요청이 들어온 주소를 씁니다 |
+| `SOLO_ACCESS_TEAM`, `SOLO_ACCESS_AUD` | 비어 있음 | Cloudflare Access 뒤에 둘 때의 팀 주소(`<팀>.cloudflareaccess.com`)와 앱의 AUD 태그. 둘 다 정하면 서버가 Access 의 서명을 직접 확인합니다 |
 
 **인터넷에 직접 열 때는 `SOLO_PASSWORD` 를 반드시 정하세요.** 비밀번호가 없으면 주소를 아는 누구나 곡을 지우거나 녹음을 걸 수 있습니다. 앞단에 다른 인증(예: Cloudflare Access, VPN)이 있으면 비워 둬도 됩니다.
+
+비밀번호를 5분 안에 10번 틀린 주소는 남은 시간 동안 비밀번호로 들어올 수 없습니다(응답 429). QR 로 연결한 기기는 그대로 됩니다. 리버스 프록시 뒤에서는 모든 요청이 프록시의 주소로 보이므로, `FORWARDED_ALLOW_IPS` 에 프록시의 주소를 넣어 uvicorn 이 실제 주소를 읽게 합니다.
+
+### 인증은 세 가지입니다
+
+| 길 | 쓰는 곳 | 권한 |
+|---|---|---|
+| 비밀번호(`SOLO_PASSWORD`) | 집 안이나 VPN 에서 브라우저로 열 때 | 주인 |
+| Cloudflare Access | 인터넷에 열 때. 화면은 Access 가 지키고, `/api` 는 Access 를 우회시킨 뒤 서버가 Access 의 JWT 를 확인합니다 | 주인 |
+| 기기 토큰 | 연결 탭의 QR 을 앱으로 찍어 받습니다. 서버에는 토큰의 해시만 남습니다 | 듣기, 곡 추가, 곡 만들기. 기기를 연결하거나 끊지는 못합니다 |
+
+아무것도 정하지 않으면 인증 없이 열립니다. 집 안에서만 쓸 때의 기본입니다.
 
 녹음용 크롬이 공유 메모리를 쓰므로 `shm_size: 1gb` 를 유지하세요.
 
@@ -112,11 +126,20 @@ docker compose up -d
 
 ## 개발
 
+서버는 `app/`(FastAPI), 화면은 `client/`(Flutter, 웹과 안드로이드가 같은 코드)입니다.
+
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q
 SOLO_LIB=./library uvicorn app.main:app --reload
+
+cd client
+flutter pub get
+flutter analyze && flutter test
+flutter run -d chrome          # 서버 주소는 첫 화면에서 넣습니다
 ```
+
+Flutter 판은 `Dockerfile` 과 `.github/workflows/docker-build.yml` 에 적힌 것과 맞춥니다.
 
 녹음까지 해 보려면 호스트에 Google Chrome 과 ffmpeg 가 있어야 합니다.
 

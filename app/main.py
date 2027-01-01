@@ -868,6 +868,7 @@ def share_preview(token: str) -> Response:
 
 # 인증 없이 열어 두는 길입니다. /s/ 아래는 공유 링크의 열쇠를 따로 확인합니다. 짝짓기 코드 교환은 코드 자체가 열쇠입니다.
 OPEN_PATHS = {"/healthz", "/api/pair/claim"}
+THROTTLE = auth.Throttle()
 
 
 @app.middleware("http")
@@ -877,14 +878,23 @@ async def require_login(request: Request, call_next):
     guarded = path.startswith("/api/") or (PASSWORD and ACCESS is None)
     if path in OPEN_PATHS or not guarded or path.startswith("/s/") or has_ticket(request):
         return await call_next(request)
+    authorization = request.headers.get("authorization", "")
+    # 비밀번호를 맞혀 보는 쪽만 셉니다. 기기 토큰과 Access 로 들어오는 길은 잠기지 않습니다.
+    guessing = bool(PASSWORD) and authorization[:6].lower() == "basic "
+    address = request.client.host if request.client else ""
+    if guessing and (wait := THROTTLE.wait(address)) > 0:
+        return JSONResponse({"detail": messages.render(msg("auth.too_many"), language(request)), "code": "auth.too_many"},
+                            status_code=429, headers={"Retry-After": str(int(wait) + 1)})
     who = auth.identify(
         lib=LIB,
-        authorization=request.headers.get("authorization", ""),
+        authorization=authorization,
         access_token=request.headers.get("cf-access-jwt-assertion") or request.cookies.get("CF_Authorization", ""),
         password=PASSWORD,
         access=ACCESS,
     )
     if who is None:
+        if guessing:
+            THROTTLE.fail(address)
         headers = {"WWW-Authenticate": 'Basic realm="Solo", charset="UTF-8"'} if PASSWORD and ACCESS is None else {}
         return JSONResponse({"detail": messages.render(msg("auth.required"), language(request)), "code": "auth.required"},
                             status_code=401, headers=headers)
@@ -964,6 +974,10 @@ async def no_stale_shell(request: Request, call_next):
     resp = await call_next(request)
     if not request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-cache"
+    # 올린 파일을 다른 형식으로 읽거나 남의 사이트가 화면을 틀 안에 넣지 못하게 합니다.
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
     return resp
 
 

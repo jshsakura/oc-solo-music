@@ -172,6 +172,34 @@ class AccessVerifier:
         return str(claims.get("email") or claims.get("sub") or "")
 
 
+class Throttle:
+    """틀린 비밀번호를 주소마다 셉니다. 짧은 시간에 너무 많이 틀리면 그 주소의 비밀번호 시도를 잠시 받지 않습니다."""
+
+    def __init__(self, limit: int = 10, window: float = 300.0):
+        self.limit = limit
+        self.window = window
+        self._fails: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def wait(self, key: str, now: float | None = None) -> float:
+        """잠겨 있으면 풀릴 때까지 남은 초를, 아니면 0 을 돌려줍니다."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            fails = [t for t in self._fails.get(key, ()) if now - t < self.window]
+            if fails:
+                self._fails[key] = fails
+            else:
+                self._fails.pop(key, None)
+            return fails[0] + self.window - now if len(fails) >= self.limit else 0.0
+
+    def fail(self, key: str, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if len(self._fails) > 10000:  # 주소를 바꿔 가며 두드려도 기억이 끝없이 늘지 않게 합니다
+                self._fails.clear()
+            self._fails.setdefault(key, []).append(now)
+
+
 def password_ok(header: str, password: str) -> bool:
     scheme, _, value = header.partition(" ")
     if scheme.lower() != "basic" or not password:
